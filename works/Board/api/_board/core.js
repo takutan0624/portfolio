@@ -224,12 +224,13 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         const photos = images.map((image) => ({ id: newId(), payload: encrypt(cfg.secret, image) }));
         const store = await getStore();
         // id の順番がそのまま「日付順、同じ日は書いた順」になる
+        const id = `${date}_${String(at).padStart(15, "0")}_${newId().slice(0, 8)}`;
         await store.addEntry({
-          id: `${date}_${String(at).padStart(15, "0")}_${newId().slice(0, 8)}`,
+          id,
           entry: { date, at, payload, photos: photos.map((p) => p.id), comments: [] },
           photos,
         });
-        return res.status(200).json({ ok: true });
+        return res.status(200).json({ ok: true, id });
       }
 
       if (body.action === "open") {

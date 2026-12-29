@@ -69,8 +69,10 @@
     #line { position: absolute; inset: 0; width: 100%; height: 100%; }
     #login::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(60, 70, 80, .055) 2px 3px); }
     #login form { position: relative; width: 100%; max-width: 360px; display: grid; gap: 16px; }
-    #wire { height: 132px; }
+    #wire { height: 132px; touch-action: none; cursor: grab; }
     #login h1 { font-size: 30px; font-weight: 400; line-height: 1.3; margin: 0; text-align: center; }
+    /* 背景の暗号文字と重なっても読めるよう、地の色でふちどる */
+    #login h1, #lead, #login label, #log, #login .error { text-shadow: 0 0 3px #e6e8ea, 0 0 6px #e6e8ea, 0 0 10px #e6e8ea, 0 0 14px #e6e8ea; }
     #lead { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
     #login label { display: grid; gap: 6px; font-size: 14px; color: var(--cyan); }
     #login input { font: 18px/1.5 var(--code); color: var(--text); border-radius: 0; border: 1px solid #7d8790; background: rgba(246, 247, 248, .92); caret-color: var(--cyan); }
@@ -82,9 +84,14 @@
     /* 合言葉が通ったあとに左右へ開く扉 */
     #gate { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
     #gate div { position: absolute; top: 0; bottom: 0; width: 50.2%; background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(70, 80, 90, .3) 46px 48px), linear-gradient(#d3d6da, #b3b8be); }
-    #gate div:first-child { left: 0; border-right: 2px solid var(--cyan); }
-    #gate div:nth-child(2) { right: 0; border-left: 2px solid var(--cyan); }
-    #gate p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font: 24px var(--code); color: #22262b; }
+    #gate div { overflow: hidden; box-shadow: 0 0 30px rgba(40, 45, 50, .5); }
+    #gate div:first-child { left: 0; }
+    #gate div:nth-child(2) { right: 0; }
+    /* 1つのダイヤルを左右の扉に半分ずつ描き、扉と一緒に割れるようにする */
+    #gate canvas { position: absolute; top: calc(50% - 140px); width: 280px; height: 280px; }
+    #gate div:first-child canvas { left: calc(50vw - 140px); }
+    #gate div:nth-child(2) canvas { right: calc(50vw - 140px); }
+    #gate p { position: absolute; left: 0; right: 0; top: calc(50% + 160px); margin: 0; text-align: center; font: 22px var(--code); letter-spacing: .08em; color: #22262b; }
 
     #board { max-width: 680px; margin: 0 auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
     header { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
@@ -169,17 +176,29 @@
     .sealed > span:last-child { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
     .status { font-style: normal; white-space: pre-line; }
     .entry.mine .sealed { text-align: right; }
-    #stage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden; background: rgba(220, 222, 225, .94); }
-    #stage .env { width: min(300px, 74vw); margin-top: 22vh; }
-    /* 三つ折りの便せん: 中央の段に、上下の段が手前へ折り重なっている */
-    #stage .note { left: 6%; right: 6%; top: 24%; height: 62%; z-index: 1; perspective: 900px; }
-    #stage .fold { left: 0; right: 0; height: 100%; transform-style: preserve-3d; }
-    #stage .f0 { bottom: calc(100% - 1px); transform-origin: bottom; z-index: 3; }
-    #stage .f1 { top: 0; z-index: 1; }
-    #stage .f2 { top: calc(100% - 1px); transform-origin: top; z-index: 2; }
-    #stage .face { inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: linear-gradient(rgba(90, 65, 30, .13), transparent 14% 86%, rgba(90, 65, 30, .13)), var(--grain), var(--paper); }
+    #stage { position: fixed; inset: 0; z-index: 10; overflow: hidden; touch-action: manipulation; }
+    .veil { position: absolute; inset: 0; background: rgba(220, 222, 225, .95); }
+    .desk { position: absolute; left: 0; top: 0; will-change: transform; }
+    #stage .flap, #stage .note { will-change: transform; }
+    #stage .lining { inset: 0; background: #3d2a0a; opacity: 0; clip-path: polygon(0 0, 100% 0, 53.5% 95%, 50% 100%, 46.5% 95%); }
+    #stage .note { left: 6%; right: 6%; bottom: 7%; perspective: 1000px; }
+    #stage .strip { left: 0; right: 0; transform-style: preserve-3d; }
+    #stage .strip.up { transform-origin: 50% 100%; }
+    #stage .strip.down { transform-origin: 50% 0; }
+    #stage .strip.up > .strip { top: -100%; }
+    #stage .strip.down > .strip { top: 100%; }
+    #stage .face { left: 0; right: 0; top: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--grain), var(--paper); }
+    #stage .middle { box-shadow: 0 5px 12px rgba(50, 40, 20, .28); }
+    #stage .middle::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(90, 65, 30, .2), transparent 7% 93%, rgba(90, 65, 30, .2)); }
     #stage .back { transform: rotateX(180deg); }
-    #stage .ink { left: 18px; right: 18px; height: 300%; padding-top: 16px; color: var(--ink); font: 14px/26px var(--pen); white-space: pre-wrap; overflow-wrap: anywhere; }
+    #stage .shade { inset: 0; background: #3a2c12; opacity: 0; }
+    #stage .ink { left: 18px; right: 18px; padding-top: 16px; color: var(--ink); font: 14px/26px var(--pen); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .env .half.left { clip-path: polygon(0 0, 58% 0, 44% 24%, 60% 45%, 42% 68%, 55% 100%, 0 100%); }
+    .env .half.right { clip-path: polygon(58% 0, 100% 0, 100% 100%, 55% 100%, 42% 68%, 60% 45%, 44% 24%); }
+    .env .seal.molten::before { opacity: 0; }
+    .env .seal.molten { background: radial-gradient(circle at 34% 28%, #f0958a, #c4463c 36%, #8f231c 100%); }
+    .env .crumb { left: 50%; top: 58%; z-index: 6; background: #a8322b; clip-path: polygon(20% 0, 100% 30%, 70% 100%, 0 70%); }
+    .env .stamper { left: 50%; top: 61%; width: 19%; aspect-ratio: 1; z-index: 7; translate: -50% -55%; opacity: 0; border-radius: 50%; background: radial-gradient(circle, #c79a45 0 34%, #7d5a1d 36% 40%, transparent 41%), conic-gradient(#f3dca0, #a67a2c, #f8e9bd, #8d6420, #e8c97f, #a67a2c, #f3dca0); box-shadow: 0 16px 18px -4px rgba(50, 35, 10, .5), inset 0 0 4px rgba(60, 40, 5, .7); }
     @media (prefers-reduced-motion: reduce) { .sealed { transition: none; } }
   </style>
 </head>
@@ -226,7 +245,7 @@
     <button class="plain" id="older" hidden>以前の日記を見る</button>
   </main>
 
-  <div id="gate" aria-hidden="true" hidden><div></div><div></div><p>照合完了</p></div>
+  <div id="gate" aria-hidden="true" hidden><div><canvas></canvas></div><div><canvas></canvas></div><p>照合完了</p></div>
   <div id="stage" aria-hidden="true" hidden></div>
 
   <script>
@@ -266,104 +285,239 @@
     // ログイン画面の演出。見た目だけで、合言葉の確認はすべてサーバーが行う。
     const secretLine = (() => {
       const KANA = "いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆめみしゑひもせす";
-      const POINTS = 90;
+      const POINTS = 96, STEP = 1000 / 180, CELL = 30, CUP = 46;
       const kana = () => KANA[Math.floor(Math.random() * KANA.length)];
-      const canvas = $("line");
-      const ctx = canvas.getContext("2d");
-      let frame = 0, last = 0, letters = [], cols = 0, width = 0, height = 0;
-      let y = new Float32Array(POINTS), speed = new Float32Array(POINTS);
-      let pointer = null, light = { x: 0, y: 0 }, mode = "idle", alarmAt = -1e9, logRun = 0;
+      const canvas = $("line"), ctx = canvas.getContext("2d");
+      const dim = document.createElement("canvas"), dimCtx = dim.getContext("2d");
+      const y = new Float32Array(POINTS), speed = new Float32Array(POINTS);
+      let frame = 0, last = 0, debt = 0, dimAt = 0, letters = [], cols = 0, width = 0, height = 0, ratio = 1;
+      let pointer = null, grab = null, light = { x: 0, y: 0 }, mode = "idle", alarmAt = -1e9, logRun = 0;
+      let riders = [], rings = [], wire = { left: 0, right: 0, y: 0 };
+      const squash = [0, 0];
 
       function resize() {
-        const box = canvas.getBoundingClientRect();
-        const ratio = Math.min(devicePixelRatio || 1, 2);
+        const box = canvas.getBoundingClientRect(), place = $("wire").getBoundingClientRect();
+        ratio = Math.min(devicePixelRatio || 1, 2);
         width = box.width;
         height = box.height;
-        canvas.width = width * ratio;
-        canvas.height = height * ratio;
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        cols = Math.ceil(width / 30);
-        letters = Array.from({ length: cols * Math.ceil(height / 30) }, kana);
+        for (const [c, x] of [[canvas, ctx], [dim, dimCtx]]) {
+          c.width = width * ratio;
+          c.height = height * ratio;
+          x.setTransform(ratio, 0, 0, ratio, 0, 0);
+          x.font = "15px DotGothic16, monospace";
+          x.textAlign = "center";
+          x.textBaseline = "middle";
+        }
+        wire = { left: place.left - box.left + CUP + 4, right: place.right - box.left - CUP - 4, y: place.top - box.top + place.height * .56 };
+        cols = Math.ceil(width / CELL);
+        letters = Array.from({ length: cols * Math.ceil(height / CELL) }, kana);
+        dimAt = 0;
       }
 
-      // 糸をはじく。波は両端のコップで跳ね返る
-      function pluck(force, at = 6) {
-        for (let i = -4; i <= 4; i++) if (speed[at + i] !== undefined) speed[at + i] += force * Math.cos((i / 5) * Math.PI / 2);
+      // 糸: 両端を固定した弦の波動方程式。たるみは rest で足す
+      const rest = (u) => 13 * 4 * u * (1 - u);
+      const lift = (u) => {
+        const p = Math.max(0, Math.min(1, u)) * (POINTS - 1), i = Math.min(POINTS - 2, Math.floor(p));
+        return rest(u) + 46 * Math.tanh((y[i] + (y[i + 1] - y[i]) * (p - i)) / 46);
+      };
+      const at = (u) => ({ x: wire.left + (wire.right - wire.left) * u, y: wire.y + lift(u) });
+
+      function pluck(force, index = 8) {
+        for (let i = -7; i <= 7; i++) if (index + i > 0 && index + i < POINTS - 1) speed[index + i] += force * Math.cos((i / 8) * Math.PI / 2) ** 2;
       }
 
       function moveString(t) {
-        if (mode === "calling") y[1] = Math.sin(t / 38) * 11;
-        for (let step = 0; step < 3; step++) {
-          for (let i = 1; i < POINTS - 1; i++) speed[i] = (speed[i] + (y[i - 1] + y[i + 1] - 2 * y[i]) * .42) * .991;
-          for (let i = 1; i < POINTS - 1; i++) y[i] += speed[i];
+        if (mode === "calling") y[1] = Math.sin(t / 24) * 4;
+        for (let i = 1; i < POINTS - 1; i++) speed[i] = (speed[i] + (y[i - 1] + y[i + 1] - 2 * y[i]) * .3) * .9945;
+        for (let i = 1; i < POINTS - 1; i++) y[i] += speed[i];
+        if (!grab) return;
+        // 指でつまんだ所を頂点に、糸を張る
+        for (let i = 1; i < POINTS - 1; i++) {
+          const goal = grab.pull * (i < grab.index ? i / grab.index : (POINTS - 1 - i) / (POINTS - 1 - grab.index));
+          y[i] += (goal - y[i]) * .16;
+          speed[i] = 0;
         }
       }
 
-      function cup(x, cy, side, color) {
+      function send(symbol) {
+        pluck(1.1 + Math.random() * .8);
+        squash[0] = 1;
+        if (riders.length < 14) riders.push({ symbol, u: 0 });
+      }
+
+      function drawKana(t, alarm) {
+        if (t - dimAt > 240 || !dimAt) {
+          dimAt = t;
+          for (let n = letters.length / 60; n > 0; n--) letters[Math.floor(Math.random() * letters.length)] = kana();
+          dimCtx.clearRect(0, 0, width, height);
+          dimCtx.fillStyle = "rgba(30, 60, 72, .085)";
+          letters.forEach((letter, i) => dimCtx.fillText(letter, (i % cols) * CELL + CELL / 2, Math.floor(i / cols) * CELL + CELL / 2));
+        }
+        ctx.drawImage(dim, 0, 0, width, height);
+        const radius = Math.min(200, width * .42);
+        const glow = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, radius);
+        glow.addColorStop(0, alarm ? "rgba(200, 40, 30, .24)" : "rgba(255, 255, 255, .85)");
+        glow.addColorStop(.72, alarm ? "rgba(200, 40, 30, .1)" : "rgba(255, 255, 255, .4)");
+        glow.addColorStop(1, alarm ? "rgba(200, 40, 30, 0)" : "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(light.x - radius, light.y - radius, radius * 2, radius * 2);
+        // 照らされた文字は、光の中心ほど濃く、レンズ越しのように少し膨らむ
+        const from = (v) => Math.max(0, Math.floor((v - radius) / CELL)), to = (v) => Math.ceil((v + radius) / CELL);
+        for (let row = from(light.y); row < Math.min(to(light.y), letters.length / cols); row++) {
+          for (let col = from(light.x); col < Math.min(to(light.x), cols); col++) {
+            const x = col * CELL + CELL / 2 - light.x, cy = row * CELL + CELL / 2 - light.y;
+            const near = 1 - Math.hypot(x, cy) / radius;
+            if (near <= 0) continue;
+            const swell = 1 + near * near * .16;
+            ctx.fillStyle = alarm ? `rgba(165, 30, 20, ${near * .65})` : `rgba(24, 52, 64, ${near * .62})`;
+            ctx.fillText(letters[row * cols + col], light.x + x * swell, light.y + cy * swell);
+          }
+        }
+      }
+
+      // 紙コップ。side: 1 = 左、-1 = 右。口は外側を向く
+      function drawCup(x, cy, side, tilt, press) {
+        ctx.save();
+        ctx.translate(x, cy);
+        ctx.scale(-side * (1 - press * .07), 1 + press * .05);
+        ctx.rotate(tilt);
+        ctx.shadowColor = "rgba(40, 45, 50, .35)";
+        ctx.shadowBlur = 9;
+        ctx.shadowOffsetY = 6 * ratio;
+        const body = ctx.createLinearGradient(0, -26, 0, 26);
+        body.addColorStop(0, "#fdfcf9");
+        body.addColorStop(.38, "#f1eee6");
+        body.addColorStop(.8, "#c9c4b8");
+        body.addColorStop(1, "#b2ac9f");
         ctx.beginPath();
-        ctx.moveTo(x, cy - 15);
-        ctx.lineTo(x - side * 36, cy - 25);
-        ctx.lineTo(x - side * 36, cy + 25);
-        ctx.lineTo(x, cy + 15);
-        ctx.closePath();
-        ctx.fillStyle = "#e6e8ea";
+        ctx.moveTo(0, -15);
+        ctx.lineTo(CUP - 8, -25);
+        ctx.lineTo(CUP - 8, 25);
+        ctx.lineTo(0, 15);
+        ctx.quadraticCurveTo(-4, 0, 0, -15);
+        ctx.fillStyle = body;
         ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = color;
+        ctx.shadowColor = "transparent";
+        // 二重の帯
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = "rgba(10, 96, 114, .75)";
+        for (const [bx, w] of [[13, 6], [22, 2]]) {
+          ctx.beginPath();
+          ctx.ellipse(bx, 0, 4, 30, 0, -Math.PI / 2, Math.PI / 2);
+          ctx.ellipse(bx + w, 0, 4, 30, 0, Math.PI / 2, -Math.PI / 2, true);
+          ctx.fill();
+        }
+        ctx.restore();
+        const inside = ctx.createLinearGradient(0, -25, 0, 25);
+        inside.addColorStop(0, "#8e897e");
+        inside.addColorStop(1, "#d9d5ca");
+        ctx.beginPath();
+        ctx.ellipse(CUP - 8, 0, 8, 25, 0, 0, Math.PI * 2);
+        ctx.fillStyle = inside;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#fffefb";
+        ctx.stroke();
+        ctx.lineWidth = .6;
+        ctx.strokeStyle = "rgba(70, 65, 55, .5)";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 赤い糸。より合わせた2本に見えるよう、細い斜線を重ねる
+      function drawString() {
+        const path = (dy) => {
+          ctx.beginPath();
+          for (let i = 0; i < POINTS; i++) {
+            const p = at(i / (POINTS - 1));
+            ctx.lineTo(p.x, p.y + dy);
+          }
+        };
+        ctx.lineJoin = "round";
+        path(9);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(40, 45, 50, .1)";
+        ctx.stroke();
+        path(0);
+        ctx.lineWidth = 3.4;
+        ctx.strokeStyle = "#8c1d15";
         ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(x - side * 36, cy, 7, 25, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const turns = Math.round((wire.right - wire.left) / 5);
+        for (let i = 1; i < turns; i++) {
+          const p = at(i / turns);
+          ctx.moveTo(p.x - 1.7, p.y + 1.3);
+          ctx.lineTo(p.x + 1.7, p.y - 1.3);
+        }
+        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = "#e0685c";
         ctx.stroke();
       }
 
-      function draw(t) {
+      function drawRiders(dt) {
+        ctx.font = "17px DotGothic16, monospace";
+        riders = riders.filter((r) => {
+          r.u += dt / 900;
+          if (r.u >= 1) {
+            squash[1] = 1;
+            rings.push({ age: 0 });
+            pluck(.7, POINTS - 9);
+            return false;
+          }
+          const p = at(r.u), q = at(Math.min(1, r.u + .02));
+          ctx.save();
+          ctx.translate(p.x, p.y - 14);
+          ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x) * .8);
+          ctx.globalAlpha = Math.min(1, r.u * 8, (1 - r.u) * 8);
+          ctx.fillStyle = "#8c1d15";
+          ctx.fillText(r.symbol, 0, 0);
+          ctx.restore();
+          return true;
+        });
+        ctx.font = "15px DotGothic16, monospace";
+        rings = rings.filter((r) => {
+          r.age += dt / 700;
+          if (r.age >= 1) return false;
+          for (let k = 0; k < 3; k++) {
+            const size = 14 + r.age * 34 - k * 9;
+            if (size < 6) continue;
+            ctx.beginPath();
+            ctx.arc(wire.right + CUP - 12, wire.y, size, -.75, .75);
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = `rgba(10, 96, 114, ${(1 - r.age) * .8})`;
+            ctx.stroke();
+          }
+          return true;
+        });
+      }
+
+      function draw(t, dt) {
         const alarm = t - alarmAt < 1100;
         ctx.clearRect(0, 0, width, height);
-
-        // 探照灯: 照らした所だけ、いろは文字の暗号が浮かぶ
         const goal = pointer || { x: width * (.5 + .42 * Math.sin(t / 2600)), y: height * (.5 + .38 * Math.sin(t / 1900 + 1)) };
-        light.x += (goal.x - light.x) * .08;
-        light.y += (goal.y - light.y) * .08;
-        const radius = Math.min(210, width * .42);
-        const glow = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, radius);
-        glow.addColorStop(0, alarm ? "rgba(200, 40, 30, .2)" : "rgba(255, 255, 255, .75)");
-        glow.addColorStop(1, alarm ? "rgba(200, 40, 30, 0)" : "rgba(255, 255, 255, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, width, height);
-        ctx.font = "15px DotGothic16, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        letters.forEach((letter, i) => {
-          const x = (i % cols) * 30 + 15, cy = Math.floor(i / cols) * 30 + 15;
-          const near = 1 - Math.hypot(x - light.x, cy - light.y) / radius;
-          if (Math.random() < .004) letters[i] = kana();
-          ctx.fillStyle = alarm ? `rgba(165, 30, 20, ${.08 + Math.max(0, near) * .55})` : `rgba(30, 60, 72, ${.08 + Math.max(0, near) * .5})`;
-          ctx.fillText(letter, x, cy);
-        });
-
-        const base = canvas.getBoundingClientRect(), box = $("wire").getBoundingClientRect();
-        const left = box.left - base.left + 42, right = box.right - base.left - 42, cy = box.top - base.top + box.height * .62;
-        const color = alarm ? "#c22b20" : "#0a6072";
-        ctx.beginPath();
-        for (let i = 0; i < POINTS; i++) ctx.lineTo(left + ((right - left) * i) / (POINTS - 1), cy + 44 * Math.tanh(y[i] / 44));
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 5;
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-        cup(left, cy, 1, color);
-        cup(right, cy, -1, color);
+        const follow = 1 - Math.exp(-dt / 190);
+        light.x += (goal.x - light.x) * follow;
+        light.y += (goal.y - light.y) * follow;
+        drawKana(t, alarm);
+        const slope = (u, v) => { const a = at(u), b = at(v); return Math.atan2(b.y - a.y, b.x - a.x); };
+        drawCup(wire.left, wire.y, 1, -slope(0, .07) * .45, squash[0]);
+        drawCup(wire.right, wire.y, -1, slope(.93, 1) * .45, squash[1]);
+        drawString();
+        drawRiders(dt);
+        squash[0] *= Math.exp(-dt / 90);
+        squash[1] *= Math.exp(-dt / 90);
       }
 
       function tick(t) {
         frame = requestAnimationFrame(tick);
-        if (t - last < 30) return;
+        const dt = Math.min(50, t - last);
         last = t;
-        if (mode === "idle" && Math.random() < .012) pluck(3 + Math.random() * 3, Math.random() < .5 ? 6 : POINTS - 7);
-        moveString(t);
-        draw(t);
+        if (mode === "idle" && !grab && Math.random() < dt / 2600) pluck(.8 + Math.random(), Math.random() < .5 ? 9 : POINTS - 10);
+        if (mode === "calling" && Math.random() < dt / 130) send(kana());
+        // 物理は一定の刻みで進め、画面の更新間隔が違う端末でも同じ動きにする
+        for (debt += dt; debt >= STEP; debt -= STEP) moveString(t);
+        draw(t, dt);
       }
 
       // 暗号が1文字ずつ解けて、題字になる
@@ -396,19 +550,97 @@
       function stop() {
         cancelAnimationFrame(frame);
         frame = 0;
+        grab = null;
         logRun++;
       }
 
-      $("login").addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") pointer = { x: e.clientX, y: e.clientY + scrollY }; });
+      // 金庫のダイヤル。3つの輪が回り、文字がそろうと開く
+      function drawDial(dial, progress) {
+        const c = dial.getContext("2d"), size = 280, scale = Math.min(devicePixelRatio || 1, 2);
+        if (dial.width !== size * scale) dial.width = dial.height = size * scale;
+        c.setTransform(scale, 0, 0, scale, 0, 0);
+        c.clearRect(0, 0, size, size);
+        c.translate(size / 2, size / 2);
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        const disc = (r, a, b) => {
+          const g = c.createLinearGradient(-r, -r, r, r);
+          g.addColorStop(0, a);
+          g.addColorStop(1, b);
+          c.beginPath();
+          c.arc(0, 0, r, 0, Math.PI * 2);
+          c.fillStyle = g;
+          c.fill();
+        };
+        disc(136, "#f4f5f6", "#8d949b");
+        disc(131, "#9aa1a8", "#e9ebed");
+        [[128, 17, 24, 2.6], [98, 16, 18, -3.4], [68, 15, 12, 4.4]].forEach(([r, font, count, spin], n) => {
+          const local = Math.min(1, progress / (.62 + n * .19));
+          const angle = spin * (1 - local) ** 3 * Math.PI;
+          disc(r, n % 2 ? "#c9cdd2" : "#eceef0", n % 2 ? "#eef0f1" : "#b9bec4");
+          c.save();
+          c.rotate(angle);
+          c.font = `${font}px DotGothic16, monospace`;
+          for (let i = 0; i < count; i++) {
+            c.save();
+            c.rotate((i / count) * Math.PI * 2);
+            c.fillStyle = i === 0 && local === 1 ? "#b3271d" : "#3a4046";
+            c.fillText(i === 0 ? "糸電話"[n] : KANA[(i * 7 + n * 11) % KANA.length], 0, -r + 15);
+            c.restore();
+          }
+          c.restore();
+        });
+        disc(38, "#fafbfb", "#9aa1a8");
+        c.beginPath();
+        c.moveTo(0, -139);
+        c.lineTo(-7, -128);
+        c.lineTo(7, -128);
+        c.fillStyle = "#b3271d";
+        c.fill();
+      }
+
+      const spin = (dials, duration) => new Promise((done) => {
+        let begin = 0;
+        const turn = (t) => {
+          begin ||= t;
+          const p = Math.min(1, (t - begin) / duration);
+          dials.forEach((dial) => drawDial(dial, p));
+          if (p < 1) requestAnimationFrame(turn);
+          else done();
+        };
+        requestAnimationFrame(turn);
+      });
+
+      const local = (e) => {
+        const box = canvas.getBoundingClientRect();
+        return { x: e.clientX - box.left, y: e.clientY - box.top };
+      };
+      $("login").addEventListener("pointermove", (e) => {
+        const p = local(e);
+        if (e.pointerType === "mouse" || grab) pointer = p;
+        if (grab) grab.pull = Math.max(-60, Math.min(60, p.y - wire.y - rest(grab.index / POINTS)));
+      });
       $("login").addEventListener("pointerleave", () => { pointer = null; });
+      $("wire").addEventListener("pointerdown", (e) => {
+        const p = local(e), u = (p.x - wire.left) / (wire.right - wire.left);
+        if (u < .03 || u > .97 || calm()) return;
+        $("wire").setPointerCapture(e.pointerId);
+        grab = { index: Math.max(2, Math.min(POINTS - 3, Math.round(u * (POINTS - 1)))), pull: p.y - wire.y - rest(u) };
+      });
+      for (const type of ["pointerup", "pointercancel"]) $("wire").addEventListener(type, (e) => {
+        grab = null;
+        if (e.pointerType !== "mouse") pointer = null;
+      });
       $("login").addEventListener("input", (e) => {
-        pluck(4 + Math.random() * 3);
-        if (e.target.id === "password") $("cipher").textContent = Array.from({ length: Math.min(14, e.target.value.length) }, kana).join("");
+        // 打った文字そのものは見せず、無関係な暗号文字を糸に流す
+        if (e.target.id !== "password") return;
+        send(kana());
+        $("cipher").textContent = Array.from({ length: Math.min(14, e.target.value.length) }, kana).join("");
       });
       addEventListener("resize", () => {
         if ($("login").hidden) return;
         resize();
-        if (calm()) draw(0);
+        if (calm()) draw(1, 0);
       });
 
       return {
@@ -418,12 +650,16 @@
           mode = "idle";
           y.fill(0);
           speed.fill(0);
+          riders = [];
+          rings = [];
           $("cipher").textContent = "";
           resize();
           light = { x: width / 2, y: height * .3 };
           say("暗号回線　待機中", "相手の糸が張られています", "合言葉を確認します");
-          if (calm()) return draw(0);
+          if (calm()) return draw(1, 0);
           decode($("login").querySelector("h1"), "オンライン糸電話", logRun);
+          last = performance.now();
+          pluck(2.4, 30);
           frame = requestAnimationFrame(tick);
         },
         call() {
@@ -432,25 +668,33 @@
         },
         reject() {
           mode = "idle";
+          riders = [];
           alarmAt = performance.now();
-          pluck(8, 20);
-          pluck(-8, 60);
+          pluck(5, 24);
+          pluck(-5, 66);
           say("接続を遮断しました");
           if (!calm()) $("login").querySelector("form").animate([0, -9, 8, -6, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })), 380);
         },
-        // 扉を閉じる → 中身を用意する → 扉を開く
+        // 扉を閉じる → ダイヤルを回しながら中身を用意する → 扉を開く
         async pass(prepare) {
           if (calm()) return prepare();
           const gate = $("gate");
           const [a, b, text] = gate.children;
-          const slide = (el, from, to, duration, delay = 0) => el.animate([{ transform: `translateX(${from}%)` }, { transform: `translateX(${to}%)` }], { duration, delay, fill: "both", easing: "cubic-bezier(.7, 0, .2, 1)" }).finished;
+          const dials = [...gate.querySelectorAll("canvas")];
+          const slide = (el, from, to, duration, easing) => el.animate([{ transform: `translateX(${from}%)` }, { transform: `translateX(${to}%)` }], { duration, fill: "both", easing }).finished;
+          dials.forEach((dial) => drawDial(dial, 0));
           gate.hidden = false;
+          text.style.opacity = 0;
           try {
-            const shown = text.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }], { duration: 480, fill: "both" });
-            await Promise.all([slide(a, -100, 0, 380), slide(b, 100, 0, 380), shown.finished]);
-            await prepare();
-            text.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 350, fill: "both" });
-            await Promise.all([slide(a, 0, -100, 650, 400), slide(b, 0, 100, 650, 400)]);
+            const shut = "cubic-bezier(.6, 0, .9, .6)", open = "cubic-bezier(.75, 0, .2, 1)";
+            await Promise.all([slide(a, -101, 0, 340, shut), slide(b, 101, 0, 340, shut)]);
+            gate.animate([0, 5, -3, 1, 0].map((v) => ({ transform: `translateY(${v}px)` })), 180);
+            await Promise.all([prepare(), spin(dials, 1150)]);
+            text.style.opacity = 1;
+            await text.animate([{ opacity: 0, letterSpacing: ".5em" }, { opacity: 1, letterSpacing: ".08em" }], { duration: 260, easing: "ease-out" }).finished;
+            await new Promise((done) => setTimeout(done, 260));
+            text.style.opacity = 0;
+            await Promise.all([slide(a, 0, -101, 720, open), slide(b, 0, 101, 720, open)]);
           } finally {
             gate.hidden = true;
             gate.getAnimations({ subtree: true }).forEach((x) => x.cancel());
@@ -526,106 +770,244 @@
       if (entry) entry.comments = entry.comments.filter((c) => c.id !== commentId);
     }
 
-    // 同じ文面を3段に切り分けて、折り目で曲げられるようにする
-    function foldedNote(text) {
-      const note = el("i", "note");
-      for (let i = 0; i < 3; i++) {
-        const fold = el("i", "fold f" + i);
-        const face = el("i", "face");
-        const ink = el("i", "ink", text);
-        ink.style.top = -100 * i + "%";
-        face.append(ink);
-        fold.append(face, el("i", "face back"));
-        note.append(fold);
-      }
-      return note;
-    }
+    const STRIPS = 6;
 
-    function envelope(text) {
+    function envelope() {
       const env = el("span", "env");
       env.setAttribute("aria-hidden", "true");
-      if (text !== undefined) env.append(foldedNote(text));
       env.append(el("i", "pocket"), el("i", "base"), el("i", "flap"), el("i", "seal"));
       return env;
     }
 
-    // 封筒の動きを大きく見せる。画面をタップすると飛ばせる。
-    async function play(text, mine, steps) {
+    // 三つ折りの便せん。上下の段は細い帯をつないで作り、紙がしなりながら開くようにする
+    function foldedNote(text, height) {
+      const note = el("i", "note");
+      const strip = height / STRIPS;
+      const face = (offset, size) => {
+        const front = el("i", "face");
+        const ink = el("i", "ink", text);
+        ink.style.top = -offset + "px";
+        front.append(ink, el("i", "shade"));
+        front.style.height = size + "px";
+        return front;
+      };
+      const panel = (up) => {
+        const list = [];
+        let parent = note;
+        for (let i = 0; i < STRIPS; i++) {
+          const node = el("i", up ? "strip up" : "strip down");
+          node.style.height = strip + "px";
+          if (!i) node.style.top = (up ? -strip : height) + "px";
+          const back = el("i", "face back");
+          back.style.height = strip + .6 + "px";
+          back.append(el("i", "shade"));
+          node.append(face(up ? height - strip * (i + 1) : height * 2 + strip * i, strip + .6), back);
+          parent.append(node);
+          list.push({ node, shades: node.querySelectorAll(":scope > .face > .shade") });
+          parent = node;
+        }
+        return list;
+      };
+      const middle = face(height, height);
+      middle.classList.add("middle");
+      note.append(middle);
+      const bottom = panel(false);
+      const top = panel(true);
+      return { note, top, bottom };
+    }
+
+    // amount: 1 = 折られている、0 = 開いている。lag: 紙の先が遅れてついてくる向き
+    function bend(strips, up, amount, lag) {
+      const sign = up ? -1 : 1;
+      const curl = Math.sin(Math.PI * amount) * 74 * lag;
+      let total = 0;
+      strips.forEach(({ node, shades }, i) => {
+        const angle = i ? curl / (STRIPS - 1) : (up ? 176.5 : 178.5) * amount - curl / 2;
+        total += angle;
+        node.style.transform = `rotateX(${sign * angle}deg)`;
+        const tilt = Math.sin((total * Math.PI) / 180);
+        shades[0].style.opacity = Math.max(0, up ? tilt * .42 : tilt * .2);
+        shades[1].style.opacity = Math.max(0, up ? tilt * .12 : tilt * .34);
+      });
+    }
+
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (p) => p * p * p * (p * (p * 6 - 15) + 10);
+    const settle = (p) => 1 - (1 - p) ** 4;
+    const springy = (p) => (p >= 1 ? 1 : 1 - Math.exp(-6.5 * p) * Math.cos(9 * p)); // 少し行き過ぎて戻る
+    const part = (t, from, to, ease = smooth) => ease(clamp((t - from) / (to - from)));
+    const mix = (a, b, p) => a + (b - a) * p;
+
+    // 封筒の動きを大きく見せる。1本の時間軸で全部品を動かす。画面をタップすると飛ばせる。
+    async function play({ text, mine, length, draw }) {
       if (calm()) return;
       const stage = $("stage");
-      const env = envelope(text);
-      const part = (name) => (name ? env.querySelector("." + name) : env);
-      let skipped = false;
-      stage.replaceChildren(env);
+      const width = Math.min(300, innerWidth * .74), height = width / 1.5, fold = Math.round(height * .6);
+      const desk = el("div", "desk");
+      const env = envelope();
+      const veil = el("div", "veil");
+      const { note, top, bottom } = foldedNote(text, fold);
+      const find = (name) => env.querySelector("." + name);
+      const halves = ["left", "right"].map((side) => el("i", "seal half " + side));
+      const crumbs = Array.from({ length: 14 }, () => {
+        const node = el("i", "crumb");
+        const size = 2 + Math.random() * 5;
+        node.style.width = node.style.height = size + "px";
+        env.append(node);
+        return { node, x: (Math.random() - .5) * 150, y: -60 - Math.random() * 120, spin: (Math.random() - .5) * 900 };
+      });
+      const stamper = el("i", "stamper");
+      const lining = el("i", "lining");
+      find("flap").append(lining);
+      env.prepend(note);
+      env.append(...halves, stamper);
+      desk.style.width = width + "px";
+      note.style.height = fold + "px";
+      desk.append(env);
+      stage.replaceChildren(veil, desk);
       stage.classList.toggle("mine", mine);
-      stage.onclick = () => {
-        skipped = true;
-        stage.getAnimations({ subtree: true }).forEach((a) => a.finish());
-      };
-      const move = (name, frames, duration, delay = 0) =>
-        part(name).animate(frames, { duration, delay, fill: "both", easing: "cubic-bezier(.4, 0, .2, 1)" }).finished;
       stage.hidden = false;
+
+      const home = { x: innerWidth / 2, y: innerHeight / 2 + height * .62 };
+      const lean = { x: 0, y: 0, toX: 0, toY: 0 };
+      stage.onpointermove = (e) => { lean.toX = (e.clientX / innerWidth - .5) * 2; lean.toY = (e.clientY / innerHeight - .5) * 2; };
+      const parts = {
+        stage, veil, env, note, stamper, crumbs, halves, seal: find("seal"), width, height, fold,
+        // 机の上での位置。from は一覧に並んでいる小さな封筒の場所
+        place(rect, p, { dy = 0, turn = 0, scale = 1 } = {}) {
+          const goal = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, scale: rect.width / width } : { ...home, scale: .6 };
+          const arc = Math.sin(Math.PI * p) * -36;
+          desk.style.transform = `translate(${mix(goal.x, home.x, p) - width / 2}px, ${mix(goal.y, home.y, p) - height / 2 + arc + dy}px) perspective(1100px) rotateX(${mix(0, 7 - lean.y * 5, p)}deg) rotateY(${mix(0, lean.x * 7, p)}deg) rotate(${turn}deg) scale(${mix(goal.scale, 1, p) * scale})`;
+        },
+        flap(degrees) {
+          const node = find("flap");
+          node.style.transform = `perspective(900px) rotateX(${degrees}deg)`;
+          node.style.zIndex = degrees > 90 ? 0 : 3;
+          lining.style.opacity = degrees > 90 ? .34 - .2 * Math.sin((degrees * Math.PI) / 180) : .42 * Math.sin((degrees * Math.PI) / 180);
+        },
+        // out: 0 = 封筒の中、1 = 完全に出た
+        letter(out, front, turn = 0) {
+          note.style.zIndex = front ? 5 : 1;
+          note.style.transform = `translateY(${-out * fold * 1.42}px) rotate(${turn}deg) scale(${1 + out * .03})`;
+        },
+        folds(up, down, lag) {
+          bend(top, true, up, lag);
+          bend(bottom, false, down, lag);
+        },
+      };
+      parts.folds(1, 1, 0);
+
+      let skipped = false;
+      stage.onclick = () => { skipped = true; };
       try {
-        for (const step of steps) {
-          if (skipped) break;
-          await step(move, stage);
-        }
+        await new Promise((done, fail) => {
+          let begin = 0;
+          const tick = (now) => {
+            begin ||= now;
+            const t = now - begin;
+            if (skipped || t >= length) return done();
+            lean.x += (lean.toX + Math.sin(t / 900) * .25 - lean.x) * .08;
+            lean.y += (lean.toY - lean.y) * .08;
+            try {
+              draw(t, parts);
+            } catch (err) {
+              return fail(err);
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
       } finally {
         stage.hidden = true;
         stage.replaceChildren();
-        stage.getAnimations().forEach((a) => a.cancel()); // 消した状態を次の動きに持ち越さない
+        stage.style.opacity = "";
       }
     }
 
-    const CLOSED = "perspective(800px) rotateX(0deg)";
-    const OPENED = "perspective(800px) rotateX(180deg)";
-    const SHADE = "drop-shadow(0 2px 3px rgba(50, 30, 5, .5)) brightness(1)";
-    const INSIDE = "drop-shadow(0 2px 3px rgba(50, 30, 5, .5)) brightness(.8)";
-    // ふたは開くと便せんの後ろ、閉じると一番手前に来る。裏側は少し暗い
-    const flapOpen = [
-      { transform: CLOSED, zIndex: 3, filter: SHADE },
-      { transform: "perspective(800px) rotateX(90deg)", zIndex: 3, filter: SHADE, offset: .5 },
-      { transform: "perspective(800px) rotateX(91deg)", zIndex: 0, filter: INSIDE, offset: .51 },
-      { transform: OPENED, zIndex: 0, filter: INSIDE },
-    ];
-    const reverse = (frames) => [...frames].reverse().map((f) => ("offset" in f ? { ...f, offset: 1 - f.offset } : f));
-    const OUT = "translateY(-140%)"; // 封筒から完全に出た位置
-    const topFold = [{ transform: "rotateX(-177deg)" }, { transform: "rotateX(0deg)" }];
-    const bottomFold = [{ transform: "rotateX(179deg)" }, { transform: "rotateX(0deg)" }];
-    const hold = (frame) => [frame, frame];
+    // 封ろうが割れ、かけらが放物線を描いて落ちる
+    function shatter(parts, t, alreadyBroken) {
+      const time = Math.max(0, t) / 1000, fallen = clamp(t / 650);
+      parts.seal.style.opacity = t < 0 && !alreadyBroken ? 1 : 0;
+      parts.halves.forEach((half, i) => {
+        const side = i ? 1 : -1;
+        half.style.opacity = (t < 0 ? (alreadyBroken && !i ? 1 : 0) : 1 - fallen ** 3) * (alreadyBroken && i ? 0 : 1);
+        half.style.transform = `translate(${side * 46 * time}px, ${-70 * time + 620 * time * time}px) rotate(${side * 130 * time}deg)`;
+      });
+      parts.crumbs.forEach((c) => {
+        c.node.style.opacity = t < 0 || alreadyBroken ? 0 : 1 - fallen ** 2;
+        c.node.style.transform = `translate(${c.x * time}px, ${c.y * time + 520 * time * time}px) rotate(${c.spin * time}deg)`;
+      });
+    }
 
-    const playOpen = (text, mine) => play(text, mine, [
-      (move) => Promise.all([
-        move("f0", hold(topFold[0]), 1),
-        move("f2", hold(bottomFold[0]), 1),
-        move("", [{ opacity: 0, transform: "translateY(20px) scale(.75)" }, { opacity: 1, transform: "none" }], 350),
-      ]),
-      (move) => move("seal", [{ opacity: 1, transform: "none" }, { opacity: 1, transform: "rotate(-7deg) scale(1.06)", offset: .4 }, { opacity: 0, transform: "translateY(60%) rotate(16deg)" }], 420, 150),
-      (move) => move("flap", flapOpen, 600),
-      (move) => move("note", [{ transform: "none", zIndex: 1 }, { transform: OUT, zIndex: 1 }], 700),
-      (move) => Promise.all([
-        move("note", hold({ transform: OUT, zIndex: 5 }), 1),
-        move("f0", topFold, 500),
-        move("f2", bottomFold, 500, 280),
-      ]),
-      (move, stage) => stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 350, fill: "both" }).finished,
-    ]);
+    function playOpen(entry, origin) {
+      const rect = origin.getBoundingClientRect();
+      const broken = Boolean(entry.openedAt);
+      return play({
+        text: entry.text, mine: entry.mine, length: 3050,
+        draw(t, p) {
+          origin.style.visibility = "hidden";
+          const strain = t > 430 && t < 680 ? Math.sin(t / 14) * (t - 430) / 250 : 0;
+          p.stage.style.opacity = 1 - part(t, 2780, 3050);
+          p.veil.style.opacity = part(t, 0, 380);
+          p.place(rect, part(t, 0, 450), { turn: strain * .9 + Math.sin(t / 700) * .4, dy: part(t, 1900, 2600) * p.height * .16 });
+          shatter(p, t - 680, broken);
+          p.flap(178 * part(t, 780, 1430, springy));
+          const out = part(t, 1240, 1880);
+          p.letter(out, t > 1880, Math.sin(out * Math.PI) * -1.6);
+          p.folds(1 - part(t, 1900, 2430), 1 - part(t, 2080, 2650), 1);
+        },
+      }).finally(() => { origin.style.visibility = ""; });
+    }
 
-    const playSeal = (text) => play(text, true, [
-      (move) => Promise.all([
-        move("seal", hold({ opacity: 0 }), 1),
-        move("flap", hold(flapOpen.at(-1)), 1),
-        move("note", [{ opacity: 0, transform: OUT, zIndex: 5 }, { opacity: 1, transform: OUT, zIndex: 5 }], 300),
-      ]),
-      (move) => Promise.all([
-        move("f2", reverse(bottomFold), 450, 450),
-        move("f0", reverse(topFold), 450, 750),
-      ]),
-      (move) => move("note", [{ transform: OUT, zIndex: 1 }, { transform: "none", zIndex: 1 }], 650),
-      (move) => move("flap", reverse(flapOpen), 550),
-      (move) => move("seal", [{ opacity: 0, transform: "scale(2.2)" }, { opacity: 1, transform: "scale(.94)", offset: .75 }, { opacity: 1, transform: "none" }], 300),
-      (move) => move("", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(60vh) rotate(4deg) scale(.5)" }], 500, 400),
-    ]);
+    function playSeal(text, findTarget) {
+      let target = null, rect = null, looked = false;
+      return play({
+        text, mine: true, length: 4150,
+        draw(t, p) {
+          if (t > 3480 && !looked) {
+            looked = true;
+            target = findTarget();
+            if (target) {
+              target.scrollIntoView({ block: "center" });
+              rect = target.getBoundingClientRect();
+              target.style.visibility = "hidden";
+            }
+          }
+          const press = part(t, 2960, 3040) - part(t, 3090, 3260);
+          const fly = 1 - part(t, 3500, 4120);
+          p.stage.style.opacity = target || t < 3480 ? 1 : fly;
+          p.veil.style.opacity = part(t, 0, 250) * (1 - part(t, 3650, 4120));
+          p.place(rect, looked ? fly : 1, { dy: press * 5, scale: 1 - press * .018, turn: Math.sin(t / 700) * .4 * fly });
+          p.note.style.opacity = part(t, 0, 260);
+          p.folds(part(t, 1000, 1480), part(t, 720, 1220), -1);
+          const inside = part(t, 1500, 2080);
+          p.letter(1 - inside, t < 1500, Math.sin(inside * Math.PI) * 1.4);
+          p.flap(178 * (1 - part(t, 2060, 2560)));
+          // ろうを垂らし、印を押す
+          const wax = part(t, 2480, 2820, springy);
+          p.seal.style.opacity = t > 2480 ? 1 : 0;
+          p.seal.classList.toggle("molten", t < 3040);
+          p.seal.style.transform = `scale(${wax * (1 + press * .06)}, ${wax * (1 + press * .06 + Math.sin(t / 60) * .03 * (1 - part(t, 2480, 2900)))})`;
+          p.halves.forEach((half) => { half.style.opacity = 0; });
+          p.crumbs.forEach((c) => { c.node.style.opacity = 0; });
+          const down = part(t, 2700, 3000, (v) => v * v * v), up = part(t, 3110, 3420);
+          p.stamper.style.opacity = part(t, 2700, 2820) * (1 - part(t, 3260, 3420));
+          p.stamper.style.transform = `translateY(${(down - 1 - up) * 90}px) scale(${1.55 - down * .55 + up * .55})`;
+        },
+      }).finally(() => { if (target) target.style.visibility = ""; });
+    }
+
+    // 開いた便せんに、上から順にインクがにじみ出る
+    function inkIn(letter) {
+      if (calm()) return;
+      const fade = "linear-gradient(#000 48%, transparent 56%)";
+      for (const node of letter.children) {
+        node.style.maskImage = node.style.webkitMaskImage = fade;
+        node.style.maskSize = node.style.webkitMaskSize = "100% 220%";
+        node.animate([{ maskPosition: "0 100%", webkitMaskPosition: "0 100%" }, { maskPosition: "0 0", webkitMaskPosition: "0 0" }], { duration: 900, easing: "ease-out" })
+          .finished.catch(() => {}).then(() => { node.style.maskImage = node.style.webkitMaskImage = ""; });
+      }
+    }
 
     function createEntry(entry) {
       const node = el("article", entry.mine ? "entry mine" : "entry");
@@ -662,9 +1044,10 @@
         // 写真は手紙を開けたときに初めて読み込む
         letter.querySelectorAll("img:not([src])").forEach((img) => { img.src = "/api/board?photo=" + img.dataset.id; });
         sealed.disabled = true;
-        await playOpen(entry.text, entry.mine);
+        await playOpen(state.entries.find((e) => e.id === entry.id) || entry, env);
         sealed.disabled = false;
         show(true);
+        inkIn(letter);
         letter.focus({ preventScroll: true });
         const current = state.entries.find((e) => e.id === entry.id);
         if (entry.mine || !current || current.openedAt) return;
@@ -902,12 +1285,12 @@
       button.disabled = true;
       try {
         const photos = state.photos.map((data) => data.slice(data.indexOf(",") + 1));
-        await api("", { action: "post", date: $("date").value, text, photos });
+        const { id } = await api("", { action: "post", date: $("date").value, text, photos });
         $("text").value = "";
         $("date").value = today();
         state.photos = [];
         renderPreviews();
-        await Promise.all([playSeal(text), refresh()]);
+        await Promise.all([playSeal(text, () => state.nodes.get(id)?.env), refresh()]);
       } catch (err) {
         handleError(err);
       } finally {
