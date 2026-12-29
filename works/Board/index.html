@@ -4,22 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0b0c0f">
+  <meta name="theme-color" content="#dcdee1">
   <title>オンライン糸電話</title>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Klee+One:wght@400;600&display=swap">
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #0b0c0f;
-      --surface: #16181d;
-      --line: #2a2d35;
-      --text: #f5f5f7;
-      --muted: #a0a3ad;
-      --cyan: #29e6ff;
-      --accent: #29e6ff;
+      color-scheme: light;
+      --bg: #dcdee1;
+      --surface: #eceef0;
+      --line: #b4b9bf;
+      --text: #22262b;
+      --muted: #535960;
+      --cyan: #0a6072;
+      --accent: #0a6072;
       --warm: #d4b36a;
-      --danger: #ff8f8f;
+      --heading: #6a4d17;
+      --danger: #a3241b;
       --paper: #f6efdf;
       --ink: #2e2a24;
       --env: #d9c49a;
@@ -64,26 +65,26 @@
     .error { color: var(--danger); font-size: 14px; margin: 0; }
 
     /* ログイン: 糸電話の秘密回線。背景と糸は canvas#line に描く */
-    #login { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 16px 24px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #10202a, #06080b 70%); font-family: var(--code); }
+    #login { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 16px 24px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #eceef0, #cfd2d6 80%); font-family: var(--code); }
     #line { position: absolute; inset: 0; width: 100%; height: 100%; }
-    #login::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, .22) 2px 3px); }
+    #login::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(60, 70, 80, .055) 2px 3px); }
     #login form { position: relative; width: 100%; max-width: 360px; display: grid; gap: 16px; }
     #wire { height: 132px; }
-    #login h1 { font-size: 30px; font-weight: 400; line-height: 1.3; margin: 0; text-align: center; text-shadow: 0 0 18px rgba(41, 230, 255, .55); }
+    #login h1 { font-size: 30px; font-weight: 400; line-height: 1.3; margin: 0; text-align: center; }
     #lead { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
     #login label { display: grid; gap: 6px; font-size: 14px; color: var(--cyan); }
-    #login input { font: 18px/1.5 var(--code); color: var(--text); border-radius: 0; border: 1px solid rgba(41, 230, 255, .35); background: rgba(6, 12, 16, .88); caret-color: var(--cyan); }
-    #login .primary { border-radius: 0; padding: 13px 20px; font: 18px/1.5 var(--code); background: var(--cyan); color: #04191d; }
+    #login input { font: 18px/1.5 var(--code); color: var(--text); border-radius: 0; border: 1px solid #7d8790; background: rgba(246, 247, 248, .92); caret-color: var(--cyan); }
+    #login .primary { border-radius: 0; padding: 13px 20px; font: 18px/1.5 var(--code); background: #22262b; color: #f2f3f4; }
     #login .error { text-align: center; }
-    #cipher { height: 20px; overflow: hidden; text-align: center; font-size: 14px; letter-spacing: 6px; line-height: 20px; color: var(--warm); }
-    #log { min-height: 66px; margin: 0; font-size: 13px; line-height: 22px; color: #6fa9b4; white-space: pre-wrap; }
-    #stamp { position: absolute; top: 4px; right: 0; padding: 2px 10px; border: 3px double #d8483d; color: #d8483d; font: 600 22px/1.4 var(--pen); transform: rotate(9deg); opacity: .85; }
+    #cipher { height: 20px; overflow: hidden; text-align: center; font-size: 14px; letter-spacing: 6px; line-height: 20px; color: var(--heading); }
+    #log { min-height: 66px; margin: 0; font-size: 13px; line-height: 22px; color: #3f5f68; white-space: pre-wrap; }
+    #stamp { position: absolute; top: 4px; right: 0; padding: 2px 10px; border: 3px double #b3271d; color: #b3271d; font: 600 22px/1.4 var(--pen); transform: rotate(9deg); opacity: .85; }
     /* 合言葉が通ったあとに左右へ開く扉 */
     #gate { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
-    #gate div { position: absolute; top: 0; bottom: 0; width: 50.2%; background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, .35) 46px 48px), linear-gradient(#18242b, #0a1014); }
+    #gate div { position: absolute; top: 0; bottom: 0; width: 50.2%; background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(70, 80, 90, .3) 46px 48px), linear-gradient(#d3d6da, #b3b8be); }
     #gate div:first-child { left: 0; border-right: 2px solid var(--cyan); }
     #gate div:nth-child(2) { right: 0; border-left: 2px solid var(--cyan); }
-    #gate p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font: 24px var(--code); color: var(--cyan); text-shadow: 0 0 18px rgba(41, 230, 255, .7); }
+    #gate p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font: 24px var(--code); color: #22262b; }
 
     #board { max-width: 680px; margin: 0 auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
     header { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
@@ -105,18 +106,18 @@
     #previews img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
     #boardError { margin-top: 12px; }
     header small { display: block; font-size: 14px; font-weight: 400; color: var(--accent); }
-    #unread { margin: 28px 0 0; padding: 10px 14px; border: 1px solid var(--seal); color: #ffb3a9; }
+    #unread { margin: 28px 0 0; padding: 10px 14px; border: 1px solid var(--seal); color: var(--danger); }
     /* 自分が出した手紙は右、届いた手紙は左。封筒の色も分ける */
     .entry.mine { display: grid; justify-items: end; }
     .entry.mine > * { justify-self: end; }
     .entry.mine > .opened { width: 100%; }
     .entry.mine .env, #stage.mine .env { --env: #a9b9c4; --env-inside: #64757f; }
     .status { color: var(--muted); }
-    .status.new { color: #ffb3a9; }
+    .status.new { color: var(--danger); }
     .status.read { color: var(--cyan); }
     .env.broken .seal { clip-path: polygon(0 0, 58% 0, 44% 24%, 60% 45%, 42% 68%, 55% 100%, 0 100%); rotate: -14deg; }
     #empty { color: var(--muted); margin-top: 48px; }
-    .day { font-size: 22px; line-height: 1.4; color: var(--warm); margin: 48px 0 16px; padding-top: 20px; border-top: 1px solid var(--line); }
+    .day { font-size: 22px; line-height: 1.4; color: var(--heading); margin: 48px 0 16px; padding-top: 20px; border-top: 1px solid var(--line); }
     .entry { margin-bottom: 36px; }
     .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .meta b { color: var(--text); font-size: 15px; }
@@ -127,7 +128,7 @@
         linear-gradient(transparent 32.6%, rgba(90, 65, 30, .16) 33.2%, rgba(255, 255, 255, .55) 33.5%, transparent 35%),
         linear-gradient(transparent 65.6%, rgba(90, 65, 30, .16) 66.2%, rgba(255, 255, 255, .55) 66.5%, transparent 68%),
         var(--grain), var(--paper);
-      box-shadow: 0 1px 1px rgba(0, 0, 0, .5), 0 14px 30px -10px rgba(0, 0, 0, .8), inset 0 0 40px rgba(150, 110, 50, .16);
+      box-shadow: 0 1px 2px rgba(50, 45, 35, .35), 0 14px 26px -12px rgba(50, 45, 35, .5), inset 0 0 40px rgba(150, 110, 50, .16);
     }
     .letter:focus { outline: none; }
     .letter .body { font: 17px/32px var(--pen); background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
@@ -148,7 +149,7 @@
     #older { display: block; margin: 24px auto; }
     /* 封筒: 奥から 内側 → 便せん → 左右の折り返し → 下の折り返し → ふた → 封ろう。
        影は clip-path で切れないよう、切り抜きは ::before 側に付ける */
-    .env { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: linear-gradient(rgba(50, 32, 8, .5), transparent 60%), var(--grain), var(--env-inside); box-shadow: 0 14px 26px -8px rgba(0, 0, 0, .75); }
+    .env { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: linear-gradient(rgba(50, 32, 8, .5), transparent 60%), var(--grain), var(--env-inside); box-shadow: 0 1px 2px rgba(50, 45, 35, .4), 0 12px 20px -8px rgba(50, 45, 35, .5); }
     .env i { position: absolute; display: block; font-style: normal; }
     .env .pocket, .env .base { inset: 0; z-index: 2; filter: drop-shadow(0 -1px 2px rgba(50, 30, 5, .45)); }
     .env .pocket::before, .env .base::before, .env .flap::before { content: ""; position: absolute; inset: 0; }
@@ -168,7 +169,7 @@
     .sealed > span:last-child { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
     .status { font-style: normal; white-space: pre-line; }
     .entry.mine .sealed { text-align: right; }
-    #stage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden; background: rgba(5, 6, 8, .88); }
+    #stage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden; background: rgba(220, 222, 225, .94); }
     #stage .env { width: min(300px, 74vw); margin-top: 22vh; }
     /* 三つ折りの便せん: 中央の段に、上下の段が手前へ折り重なっている */
     #stage .note { left: 6%; right: 6%; top: 24%; height: 62%; z-index: 1; perspective: 900px; }
@@ -305,7 +306,7 @@
         ctx.lineTo(x - side * 36, cy + 25);
         ctx.lineTo(x, cy + 15);
         ctx.closePath();
-        ctx.fillStyle = "#0c171c";
+        ctx.fillStyle = "#e6e8ea";
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = color;
@@ -326,8 +327,8 @@
         light.y += (goal.y - light.y) * .08;
         const radius = Math.min(210, width * .42);
         const glow = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, radius);
-        glow.addColorStop(0, alarm ? "rgba(255, 70, 60, .2)" : "rgba(120, 225, 240, .13)");
-        glow.addColorStop(1, "transparent");
+        glow.addColorStop(0, alarm ? "rgba(200, 40, 30, .2)" : "rgba(255, 255, 255, .75)");
+        glow.addColorStop(1, alarm ? "rgba(200, 40, 30, 0)" : "rgba(255, 255, 255, 0)");
         ctx.fillStyle = glow;
         ctx.fillRect(0, 0, width, height);
         ctx.font = "15px DotGothic16, monospace";
@@ -337,19 +338,19 @@
           const x = (i % cols) * 30 + 15, cy = Math.floor(i / cols) * 30 + 15;
           const near = 1 - Math.hypot(x - light.x, cy - light.y) / radius;
           if (Math.random() < .004) letters[i] = kana();
-          ctx.fillStyle = alarm ? `rgba(255, 110, 95, ${.05 + Math.max(0, near) * .5})` : `rgba(130, 220, 235, ${.05 + Math.max(0, near) * .42})`;
+          ctx.fillStyle = alarm ? `rgba(165, 30, 20, ${.08 + Math.max(0, near) * .55})` : `rgba(30, 60, 72, ${.08 + Math.max(0, near) * .5})`;
           ctx.fillText(letter, x, cy);
         });
 
         const base = canvas.getBoundingClientRect(), box = $("wire").getBoundingClientRect();
         const left = box.left - base.left + 42, right = box.right - base.left - 42, cy = box.top - base.top + box.height * .62;
-        const color = alarm ? "#ff5a4d" : "#29e6ff";
+        const color = alarm ? "#c22b20" : "#0a6072";
         ctx.beginPath();
         for (let i = 0; i < POINTS; i++) ctx.lineTo(left + ((right - left) * i) / (POINTS - 1), cy + 44 * Math.tanh(y[i] / 44));
         ctx.strokeStyle = color;
         ctx.lineWidth = 2;
         ctx.shadowColor = color;
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 5;
         ctx.stroke();
         ctx.shadowBlur = 0;
         cup(left, cy, 1, color);
