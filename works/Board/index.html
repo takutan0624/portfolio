@@ -17,6 +17,12 @@
       --cyan: #29e6ff;
       --warm: #d4b36a;
       --danger: #ff8f8f;
+      --paper: #f6efdf;
+      --ink: #2e2a24;
+      --env: #d9c49a;
+      --env-dark: #c4ab7a;
+      --env-inside: #a88f60;
+      --seal: #a8322b;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -76,8 +82,12 @@
     .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .meta b { color: var(--text); font-size: 15px; }
     .meta .plain { font-size: 13px; padding: 4px; }
-    .body { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; margin-top: 12px; }
+    .letter { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 22px 20px; margin-top: 8px; }
+    .letter:focus { outline: none; }
+    .letter .photos img { background: none; border-radius: 4px; }
+    .body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .body + .photos { margin-top: 14px; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; }
     .photos img { display: block; width: 100%; max-height: 520px; object-fit: contain; background: var(--surface); border-radius: 12px; }
     .comments { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
     .comments li { background: var(--surface); border-radius: 12px; padding: 8px 14px; }
@@ -86,6 +96,19 @@
     .reply input { flex: 1; min-width: 0; }
     .reply button { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; white-space: nowrap; }
     #older { display: block; margin: 24px auto; }
+    /* 封筒: 奥から 内側 → 便せん → 手前のポケット → ふた → 封ろう */
+    .env { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; background: var(--env-inside); border-radius: 6px; }
+    .env i { position: absolute; display: block; }
+    .env .pocket { inset: 0; z-index: 2; border-radius: 6px; background: linear-gradient(var(--env), var(--env-dark)); clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%); }
+    .env .flap { inset: 0 0 auto; height: 62%; z-index: 3; transform-origin: top; background: linear-gradient(var(--env-dark), var(--env)); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+    .env .seal { left: 50%; top: 62%; width: 15%; aspect-ratio: 1; z-index: 4; translate: -50% -60%; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #cf5a50, var(--seal) 60%); }
+    .sealed { display: block; width: 210px; max-width: 70%; margin-top: 10px; padding: 0; border: 0; background: none; text-align: left; transition: transform .2s; }
+    .sealed:hover { transform: translateY(-3px); }
+    .sealed span { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
+    #stage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden; background: rgba(5, 6, 8, .88); }
+    #stage .env { width: min(300px, 74vw); margin-top: 24vh; }
+    #stage .note { left: 6%; right: 6%; top: 6%; height: 88%; z-index: 1; overflow: hidden; padding: 14px 16px; border-radius: 3px; background: var(--paper); color: var(--ink); font-style: normal; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (prefers-reduced-motion: reduce) { .sealed { transition: none; } }
   </style>
 </head>
 <body>
@@ -118,7 +141,7 @@
         <label class="file" id="photoLabel">写真を追加
           <input id="photo" type="file" accept="image/*" multiple>
         </label>
-        <button class="primary">日記を残す</button>
+        <button class="primary">封筒に入れる</button>
       </div>
     </form>
     <p class="error" id="boardError" role="alert" hidden></p>
@@ -127,13 +150,15 @@
     <button class="plain" id="older" hidden>以前の日記を見る</button>
   </main>
 
+  <div id="stage" aria-hidden="true" hidden></div>
+
   <script>
     const POLL_MS = 10000;
     const NAME_KEY = "board_name";
     const $ = (id) => document.getElementById(id);
     const MAX_PHOTOS = 4; // 0 にすると写真機能を外せる (api/_board/core.js 側も合わせる)
     const MAX_PHOTO_BYTES = 700 * 1024;
-    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), layout: "" };
+    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), open: new Set(), layout: "" };
 
     const storage = {
       get() { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return this.value || ""; } },
@@ -170,6 +195,7 @@
       clearTimeout(state.timer);
       Object.assign(state, { entries: [], version: "", more: false, photos: [], layout: "" });
       state.nodes.clear();
+      state.open.clear();
       $("compose").reset();
       renderPreviews();
       $("list").replaceChildren();
@@ -231,21 +257,111 @@
       if (entry) entry.comments = entry.comments.filter((c) => c.id !== commentId);
     }
 
+    function envelope(text) {
+      const env = el("span", "env");
+      if (text !== undefined) env.append(el("i", "note", text));
+      env.append(el("i", "pocket"), el("i", "flap"), el("i", "seal"));
+      return env;
+    }
+
+    // 封筒の動きを大きく見せる。画面をタップすると飛ばせる。
+    async function play(text, steps) {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const stage = $("stage");
+      const env = envelope(text);
+      const part = (name) => (name ? env.querySelector("." + name) : env);
+      let skipped = false;
+      stage.replaceChildren(env);
+      stage.onclick = () => {
+        skipped = true;
+        stage.getAnimations({ subtree: true }).forEach((a) => a.finish());
+      };
+      const move = (name, frames, duration, delay = 0) =>
+        part(name).animate(frames, { duration, delay, fill: "both", easing: "cubic-bezier(.4, 0, .2, 1)" }).finished;
+      stage.hidden = false;
+      try {
+        for (const step of steps) {
+          if (skipped) break;
+          await step(move, stage);
+        }
+      } finally {
+        stage.hidden = true;
+        stage.replaceChildren();
+      }
+    }
+
+    const CLOSED = "perspective(800px) rotateX(0deg)";
+    const OPENED = "perspective(800px) rotateX(180deg)";
+    // ふたは開くと便せんの後ろ、閉じると一番手前に来る
+    const flapOpen = [{ transform: CLOSED, zIndex: 3 }, { transform: "perspective(800px) rotateX(90deg)", zIndex: 3, offset: .5 }, { transform: "perspective(800px) rotateX(91deg)", zIndex: 0, offset: .51 }, { transform: OPENED, zIndex: 0 }];
+    const flapClose = [...flapOpen].reverse().map((f) => ("offset" in f ? { ...f, offset: 1 - f.offset } : f));
+    const RAISED = "translateY(-88%)";
+
+    const playOpen = (text) => play(text, [
+      (move) => move("", [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], 300),
+      (move) => move("seal", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(1.5)" }], 250, 100),
+      (move) => move("flap", flapOpen, 550),
+      (move) => move("note", [{ transform: "none" }, { transform: RAISED }], 650),
+      (move, stage) => Promise.all([
+        move("note", [{ transform: RAISED }, { transform: "translateY(-92%) scale(1.12)" }], 350, 150),
+        stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 150 }).finished,
+      ]),
+    ]);
+
+    const playSeal = (text) => play(text, [
+      (move) => Promise.all([
+        move("seal", [{ opacity: 0 }, { opacity: 0 }], 1),
+        move("flap", [{ transform: OPENED, zIndex: 0 }, { transform: OPENED, zIndex: 0 }], 1),
+        move("note", [{ opacity: 0, transform: "translateY(-105%)" }, { opacity: 1, transform: RAISED }], 350),
+      ]),
+      (move) => move("note", [{ transform: RAISED }, { transform: "none" }], 700, 450),
+      (move) => move("flap", flapClose, 550),
+      (move) => move("seal", [{ opacity: 0, transform: "scale(2)" }, { opacity: 1, transform: "none" }], 250),
+      (move) => move("", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(60vh) scale(.5)" }], 500, 350),
+    ]);
+
     function createEntry(entry) {
       const node = el("article", "entry");
-      node.append(metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。"));
-      if (entry.text) node.append(el("p", "body", entry.text));
+      const meta = metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。");
+      const remove = meta.querySelector("button");
+      const sealed = el("button", "sealed");
+      const label = el("span");
+      sealed.type = "button";
+      sealed.append(envelope(), label);
+      const opened = el("div");
+      const letter = el("div", "letter");
+      letter.tabIndex = -1;
+      if (entry.text) letter.append(el("p", "body", entry.text));
       if (entry.photos.length) {
         const photos = el("div", "photos");
         for (const id of entry.photos) {
           const img = el("img");
-          img.loading = "lazy";
           img.alt = entry.name + "の写真";
-          img.src = "/api/board?photo=" + id;
+          img.dataset.id = id;
           photos.append(img);
         }
-        node.append(photos);
+        letter.append(photos);
       }
+      const show = (open) => {
+        if (open) state.open.add(entry.id);
+        else state.open.delete(entry.id);
+        sealed.hidden = open;
+        opened.hidden = !open;
+        if (remove) remove.hidden = !open;
+      };
+      sealed.onclick = async () => {
+        // 写真は手紙を開けたときに初めて読み込む
+        letter.querySelectorAll("img:not([src])").forEach((img) => { img.src = "/api/board?photo=" + img.dataset.id; });
+        sealed.disabled = true;
+        await playOpen(entry.text);
+        sealed.disabled = false;
+        show(true);
+        letter.focus({ preventScroll: true });
+      };
+      const close = el("button", "plain", "封筒に戻す");
+      close.type = "button";
+      close.onclick = () => { show(false); sealed.focus({ preventScroll: true }); };
+      show(state.open.has(entry.id));
       const comments = el("ul", "comments");
       const reply = el("form", "reply");
       const input = el("input");
@@ -271,8 +387,9 @@
           send.disabled = false;
         }
       };
-      node.append(comments, reply);
-      return { node, comments, signature: "" };
+      opened.append(letter, comments, reply, close);
+      node.append(meta, sealed, opened);
+      return { node, comments, label, signature: null };
     }
 
     // 最新ページより古い日記にコメントしたときは、その日記を含むページを読み直す
@@ -307,6 +424,7 @@
             return li;
           }));
           view.signature = signature;
+          view.label.textContent = "手紙を開ける" + (entry.comments.length ? `（コメント${entry.comments.length}件）` : "");
         }
         view.comments.hidden = !entry.comments.length;
         nodes.set(entry.id, view);
@@ -453,7 +571,7 @@
         $("date").value = today();
         state.photos = [];
         renderPreviews();
-        await refresh();
+        await Promise.all([playSeal(text), refresh()]);
       } catch (err) {
         handleError(err);
       } finally {

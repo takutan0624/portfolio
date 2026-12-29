@@ -1,8 +1,8 @@
 // 交換日記の初期設定。パスワードを聞いて、Vercel に登録する2つの値を表示する。
-// ファイルには何も保存しない。  使い方: node scripts/board-setup.mjs
+// ファイルには何も保存しない。  使い方: node works/Board/setup.mjs
 import crypto from "node:crypto";
 import readline from "node:readline";
-import { hashPassword } from "../api/_board/password.js";
+import { hashPassword } from "./api/_board/password.js";
 
 const MIN_LENGTH = 12;
 
