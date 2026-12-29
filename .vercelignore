@@ -1,0 +1,10 @@
+# オンライン糸電話は専用のアドレスで動かしているので、HP側には載せない
+works/Board
+.DS_Store
+node_modules
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
