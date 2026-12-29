@@ -5,10 +5,17 @@ const WINDOW_MS = 15 * 60 * 1000;
 export function createFirestoreStore(db, FieldValue) {
   const entries = db.collection("board_entries");
   const photoDocs = db.collection("board_photos");
+  // PDF は 1件1MB の上限に収まるよう分けて置く。本体の情報が {id}、中身が {id}_0, {id}_1, …
+  const files = db.collection("board_files");
   const attempts = db.collection("board_login_attempts");
   const meta = db.collection("board_meta").doc("state");
   // 画面はこの番号の変化だけを定期確認するので、読み取り回数が少なくて済む。
   const bump = (writer) => writer.set(meta, { version: FieldValue.increment(1) }, { merge: true });
+
+  const deleteFile = (writer, { id, total }) => {
+    writer.delete(files.doc(id));
+    for (let i = 0; i < total; i++) writer.delete(files.doc(`${id}_${i}`));
+  };
 
   return {
     async getVersion() {
@@ -62,10 +69,43 @@ export function createFirestoreStore(db, FieldValue) {
       const snap = await photoDocs.doc(id).get();
       return snap.exists ? snap.data().payload : null;
     },
+    async getFile(id) {
+      const snap = await files.doc(id).get();
+      return snap.exists ? { id, ...snap.data() } : null;
+    },
+    async getFilePart(id, index) {
+      const snap = await files.doc(`${id}_${index}`).get();
+      return snap.exists ? snap.data().payload : null;
+    },
+    // 手紙に付くまでは pendingSince を持つ。送りかけで残ったものは、次に送るときに片付ける
+    async startFile({ id, by, at, total, payload, part }) {
+      const batch = db.batch();
+      batch.set(files.doc(id), { by, total, payload, count: 1, pendingSince: at });
+      batch.set(files.doc(`${id}_0`), { payload: part });
+      await batch.commit();
+    },
+    async addFilePart(id, by, index, part) {
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(files.doc(id));
+        const file = snap.exists ? snap.data() : null;
+        if (!file || !file.pendingSince || file.by !== by || file.count !== index || index >= file.total) return false;
+        tx.set(files.doc(`${id}_${index}`), { payload: part });
+        tx.update(files.doc(id), { count: index + 1 });
+        return true;
+      });
+    },
+    async sweepFiles(before) {
+      const snap = await files.where("pendingSince", "<", before).limit(5).get();
+      if (!snap.docs.length) return;
+      const batch = db.batch();
+      snap.docs.forEach((d) => deleteFile(batch, { id: d.id, total: d.data().total }));
+      await batch.commit();
+    },
     async addEntry({ id, entry, photos }) {
       const batch = db.batch();
       batch.set(entries.doc(id), { ...entry, key: id });
       photos.forEach((p) => batch.set(photoDocs.doc(p.id), { payload: p.payload }));
+      (entry.files || []).forEach((f) => batch.set(files.doc(f.id), { pendingSince: null }, { merge: true }));
       bump(batch);
       await batch.commit();
     },
@@ -74,6 +114,7 @@ export function createFirestoreStore(db, FieldValue) {
         const snap = await tx.get(entries.doc(id));
         if (!snap.exists) return;
         (snap.data().photos || []).forEach((photoId) => tx.delete(photoDocs.doc(photoId)));
+        (snap.data().files || []).forEach((file) => deleteFile(tx, file));
         tx.delete(entries.doc(id));
         bump(tx);
       });

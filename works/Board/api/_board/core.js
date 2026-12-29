@@ -8,6 +8,10 @@ const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TEXT = 2000;
 const MAX_COMMENT = 500;
 const MAX_PHOTOS = 4; // 0 にすると写真の投稿を受け付けない (index.html 側の MAX_PHOTOS も合わせる)
+const MAX_FILES = 3; // 0 にすると PDF を受け付けない (index.html 側の MAX_FILES も合わせる)
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const FILE_PART_BYTES = 700 * 1024; // index.html 側と合わせる
+const FILE_KEEP_MS = 24 * 60 * 60 * 1000; // 手紙に付かなかった送りかけの PDF を残す時間
 const MAX_PHOTO_BYTES = 700 * 1024; // Firestore の1件1MBの上限に収めるため
 const PAGE_SIZE = 20;
 const MIN_SECRET = 32;
@@ -88,6 +92,7 @@ function toEntry(cfg, me, row) {
     ...reveal(row),
     date: row.date,
     photos: row.photos || [],
+    files: decryptJson(cfg.secret, row.payload).files || [],
     openedAt: row.openedAt || null,
     comments: (row.comments || []).map(reveal).sort((a, b) => a.at - b.at),
   };
@@ -155,6 +160,27 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
           return res.status(200).send(image);
         }
 
+        if (req.query?.file !== undefined) {
+          if (!isId(req.query.file)) return fail(400, "Invalid id");
+          const file = await store.getFile(req.query.file);
+          const part = file && !file.pendingSince ? await store.getFilePart(file.id, 0) : null;
+          if (!part) return fail(404, "PDFが見つかりません。");
+          const { name, size } = decryptJson(cfg.secret, file.payload);
+          res.setHeader("Content-Type", "application/pdf");
+          res.setHeader("Content-Length", String(size));
+          res.setHeader("Content-Disposition", `inline; filename="letter.pdf"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`);
+          res.status(200);
+          res.write(decrypt(cfg.secret, part));
+          try {
+            // 一度に返せる大きさに上限があるので、少しずつ流す
+            for (let i = 1; i < file.total; i++) res.write(decrypt(cfg.secret, await store.getFilePart(file.id, i)));
+            return res.end();
+          } catch (e) {
+            console.error("board file error:", e?.message);
+            return res.destroy();
+          }
+        }
+
         const before = isId(req.query?.before) ? req.query.before : "";
         const version = await store.getVersion();
         if (!before && req.query?.v === String(version)) {
@@ -199,14 +225,36 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
 
       if (!me) return fail(401, "ログインしてください。");
 
+      // PDF は分けて送られてくる。最初の分で番号を渡し、続きは順番どおりにだけ受け取る
+      if (body.action === "upload") {
+        const index = body.index, size = body.size;
+        if (!MAX_FILES || !Number.isInteger(size) || size < 1 || size > MAX_FILE_BYTES) return fail(400, `PDFは${MAX_FILE_BYTES / 1024 / 1024}MBまでです。`);
+        const total = Math.ceil(size / FILE_PART_BYTES);
+        if (!Number.isInteger(index) || index < 0 || index >= total) return fail(400, "Invalid part");
+        const data = Buffer.from(typeof body.data === "string" ? body.data : "", "base64");
+        if (data.length !== Math.min(FILE_PART_BYTES, size - index * FILE_PART_BYTES)) return fail(400, "PDFを読み込めませんでした。");
+        const store = await getStore();
+        const part = encrypt(cfg.secret, data);
+        if (index > 0) {
+          if (!isId(body.file)) return fail(400, "Invalid id");
+          const added = await store.addFilePart(body.file, me.id, index, part);
+          return added ? res.status(200).json({ ok: true, file: body.file }) : fail(409, "PDFを送れませんでした。もう一度お試しください。");
+        }
+        if (data.subarray(0, 5).toString("latin1") !== "%PDF-") return fail(400, "PDFではないファイルです。");
+        const name = String(body.name || "").toWellFormed().replace(/[\u0000-\u001f\u007f/\\]/g, "").slice(0, 120).toWellFormed() || "letter.pdf";
+        const at = now(), id = newId();
+        await store.sweepFiles(at - FILE_KEEP_MS);
+        await store.startFile({ id, by: me.id, at, total, payload: encryptJson(cfg.secret, { name, size }), part });
+        return res.status(200).json({ ok: true, file: id });
+      }
+
       if (body.action === "post" || body.action === "comment") {
         const max = body.action === "post" ? MAX_TEXT : MAX_COMMENT;
         const text = String(body.text || "").trim();
         if (text.length > max) return fail(400, `${max}文字以内で入力してください。`);
         const at = now();
-        const payload = encryptJson(cfg.secret, { by: me.id, text });
-
         if (body.action === "comment") {
+          const payload = encryptJson(cfg.secret, { by: me.id, text });
           if (!text) return fail(400, "コメントを入力してください。");
           if (!isId(body.id)) return fail(400, "Invalid id");
           const store = await getStore();
@@ -220,14 +268,21 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         if (sent.length > MAX_PHOTOS) return fail(400, `写真は${MAX_PHOTOS}枚までです。`);
         const images = sent.map(parsePhoto);
         if (images.includes(null)) return fail(400, "写真を読み込めませんでした。");
-        if (!text && !images.length) return fail(400, "文章か写真を入れてください。");
+        const fileIds = Array.isArray(body.files) ? [...new Set(body.files)] : [];
+        if (fileIds.length > MAX_FILES) return fail(400, `PDFは${MAX_FILES}つまでです。`);
+        if (!fileIds.every(isId)) return fail(400, "Invalid id");
+        if (!text && !images.length && !fileIds.length) return fail(400, "文章か写真、PDFを入れてください。");
         const photos = images.map((image) => ({ id: newId(), payload: encrypt(cfg.secret, image) }));
         const store = await getStore();
+        const files = await Promise.all(fileIds.map((fileId) => store.getFile(fileId)));
+        if (!files.every((f) => f && f.pendingSince && f.by === me.id && f.count === f.total)) return fail(400, "PDFをもう一度選び直してください。");
+        const attached = files.map((f) => ({ id: f.id, ...decryptJson(cfg.secret, f.payload) }));
+        const payload = encryptJson(cfg.secret, { by: me.id, text, files: attached });
         // id の順番がそのまま「日付順、同じ日は書いた順」になる
         const id = `${date}_${String(at).padStart(15, "0")}_${newId().slice(0, 8)}`;
         await store.addEntry({
           id,
-          entry: { date, at, payload, photos: photos.map((p) => p.id), comments: [] },
+          entry: { date, at, payload, photos: photos.map((p) => p.id), files: files.map((f) => ({ id: f.id, total: f.total })), comments: [] },
           photos,
         });
         return res.status(200).json({ ok: true, id });
@@ -257,8 +312,8 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         if (!target) return fail(404, "すでに削除されています。");
         if (!isAuthor(target)) return fail(403, "自分が書いたものだけ直せます。");
         if (!text && isComment) return fail(400, "コメントを入力してください。");
-        if (!text && !entry.photos?.length) return fail(400, "文章か写真を入れてください。");
-        const payload = encryptJson(cfg.secret, { by: me.id, text });
+        if (!text && !entry.photos?.length && !entry.files?.length) return fail(400, "文章か写真、PDFを入れてください。");
+        const payload = encryptJson(cfg.secret, { ...decryptJson(cfg.secret, target.payload), text });
         const result = isComment ? await store.editComment(body.id, body.commentId, payload) : await store.editEntry(body.id, payload);
         if (result === "missing") return fail(404, "すでに削除されています。");
         if (result === "opened") return fail(409, `${cfg.members.find((m) => m !== me).name}さんが開封したので、もう直せません。`);

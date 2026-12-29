@@ -114,6 +114,15 @@
     #previews { display: flex; flex-wrap: wrap; gap: 10px; }
     #previews div { text-align: center; }
     #previews img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
+    .adders { display: flex; flex-wrap: wrap; gap: 0 20px; }
+    .files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .files:empty { display: none; }
+    #files li, .files a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 255, 255, .55); color: inherit; text-decoration: none; }
+    .files a:hover { background: rgba(255, 255, 255, .85); }
+    .files b { flex: none; padding: 2px 6px; background: var(--seal); color: #fff; font: 700 12px/1.5 sans-serif; border-radius: 2px; }
+    .files span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.5; }
+    .files small { flex: none; color: #535960; }
+    .letter .files { margin-top: 14px; }
     #boardError { margin-top: 12px; }
     header small { display: block; font-size: 14px; font-weight: 400; color: var(--accent); }
     #unread { margin: 28px 0 0; padding: 10px 14px; border: 1px solid var(--seal); color: var(--danger); }
@@ -270,10 +279,16 @@
       </div>
       <textarea id="text" maxlength="2000" aria-label="日記" placeholder="今日はどんな日でしたか？"></textarea>
       <div id="previews"></div>
+      <ul class="files" id="files"></ul>
       <div class="row">
-        <label class="file" id="photoLabel">写真を追加
-          <input id="photo" type="file" accept="image/*" multiple>
-        </label>
+        <div class="adders">
+          <label class="file" id="photoLabel">写真を追加
+            <input id="photo" type="file" accept="image/*" multiple>
+          </label>
+          <label class="file" id="pdfLabel">PDFを追加
+            <input id="pdf" type="file" accept="application/pdf,.pdf" multiple>
+          </label>
+        </div>
         <button class="primary">封筒に入れる</button>
       </div>
     </form>
@@ -292,7 +307,10 @@
     const $ = (id) => document.getElementById(id);
     const MAX_PHOTOS = 4; // 0 にすると写真機能を外せる (api/_board/core.js 側も合わせる)
     const MAX_PHOTO_BYTES = 700 * 1024;
-    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), open: new Set(), layout: "", draft: null };
+    const MAX_FILES = 3; // PDF。0 にすると外せる (api/_board/core.js 側も合わせる)
+    const MAX_FILE_BYTES = 10 * 1024 * 1024;
+    const FILE_PART_BYTES = 700 * 1024;
+    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], files: [], nodes: new Map(), open: new Set(), layout: "", draft: null };
 
     async function api(query, body) {
       let res;
@@ -798,8 +816,8 @@
         if (view.draft() !== undefined) edits.push({ id, text: view.draft() });
         for (const [commentId, item] of view.items) if (item.draft() !== undefined) edits.push({ id, commentId, text: item.draft() });
       }
-      const draft = { me: state.me, date: $("date").value, text: $("text").value, photos: state.photos, comments, edits };
-      state.draft = draft.text || draft.photos.length || comments.size || edits.length ? draft : null;
+      const draft = { me: state.me, date: $("date").value, text: $("text").value, photos: state.photos, files: state.files, comments, edits };
+      state.draft = draft.text || draft.photos.length || draft.files.length || comments.size || edits.length ? draft : null;
     }
 
     function restoreDraft() {
@@ -809,6 +827,8 @@
       $("date").value = draft.date;
       $("text").value = draft.text;
       state.photos = draft.photos;
+      state.files = draft.files;
+      renderFiles();
       renderPreviews();
       for (const [id, text] of draft.comments) if (state.nodes.has(id)) state.nodes.get(id).input.value = text;
       for (const { id, commentId, text } of draft.edits) {
@@ -823,7 +843,7 @@
       keepDraft();
       state.session++;
       clearTimeout(state.timer);
-      Object.assign(state, { entries: [], version: "", more: false, photos: [], layout: "" });
+      Object.assign(state, { entries: [], version: "", more: false, photos: [], files: [], layout: "" });
       state.nodes.clear();
       state.open.clear();
       $("compose").reset();
@@ -1205,6 +1225,9 @@
       }
     }
 
+    const fileSize = (bytes) => (bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + "KB" : (bytes / 1024 / 1024).toFixed(1) + "MB");
+    const fileLabel = ({ name, size }) => [el("b", "", "PDF"), el("span", "", name), el("small", "", fileSize(size))];
+
     function createEntry(entry) {
       const node = el("article", entry.mine ? "entry mine" : "entry");
       const meta = metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。", () => startEdit());
@@ -1228,6 +1251,20 @@
           photos.append(img);
         }
         letter.append(photos);
+      }
+      if (entry.files?.length) {
+        const files = el("ul", "files");
+        for (const file of entry.files) {
+          const link = el("a");
+          link.href = "/api/board?file=" + file.id;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.append(...fileLabel(file));
+          const li = el("li");
+          li.append(link);
+          files.append(li);
+        }
+        letter.append(files);
       }
       letter.append(el("p", "sign", entry.name));
       const show = (open) => {
@@ -1258,7 +1295,7 @@
         const fit = () => { editing.field.style.height = "auto"; editing.field.style.height = editing.field.scrollHeight + "px"; };
         editing = editForm("textarea", text, "直して封をする", 2000, async (next) => {
           const current = latest();
-          if (!next && !entry.photos.length) throw new Error("文章か写真を入れてください。");
+          if (!next && !entry.photos.length && !entry.files?.length) throw new Error("文章か写真、PDFを入れてください。");
           if (next === current.text) return stopEdit();
           const session = state.session;
           await api("", { action: "edit", id: entry.id, text: next });
@@ -1511,6 +1548,55 @@
       $("photoLabel").hidden = state.photos.length >= MAX_PHOTOS;
     }
 
+    function renderFiles() {
+      $("files").replaceChildren(...state.files.map((item) => {
+        const li = el("li");
+        const button = el("button", "plain", "取り消す");
+        button.type = "button";
+        button.setAttribute("aria-label", item.name + "を取り消す");
+        button.onclick = () => { state.files = state.files.filter((f) => f !== item); renderFiles(); };
+        li.append(...fileLabel(item), button);
+        return li;
+      }));
+      $("pdfLabel").hidden = state.files.length >= MAX_FILES;
+    }
+
+    $("pdf").onchange = (e) => {
+      showError("boardError", "");
+      for (const file of e.target.files) {
+        if (state.files.length >= MAX_FILES) {
+          showError("boardError", `PDFは${MAX_FILES}つまでです。`);
+          break;
+        }
+        if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) showError("boardError", `「${file.name}」はPDFではありません。`);
+        else if (!file.size || file.size > MAX_FILE_BYTES) showError("boardError", `「${file.name}」は大きすぎます。PDFは1つ${MAX_FILE_BYTES / 1024 / 1024}MBまでです。`);
+        else state.files = [...state.files, { file, name: file.name, size: file.size }];
+      }
+      e.target.value = "";
+      renderFiles();
+    };
+
+    const toBase64 = (blob) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(",") + 1));
+      reader.onerror = () => reject(new Error("PDFを読み込めませんでした。もう一度選んでください。"));
+      reader.readAsDataURL(blob);
+    });
+
+    // 一度に送れる大きさに上限があるので、PDF は分けて送る。送り終えたものは、やり直しても送り直さない
+    async function uploadFile(item, session, progress) {
+      if (item.id) return;
+      let id;
+      for (let index = 0; index * FILE_PART_BYTES < item.size; index++) {
+        progress(Math.floor((index * FILE_PART_BYTES * 100) / item.size));
+        const data = await toBase64(item.file.slice(index * FILE_PART_BYTES, (index + 1) * FILE_PART_BYTES));
+        if (session !== state.session) return;
+        ({ file: id } = await api("", { action: "upload", file: id, name: item.name, size: item.size, index, data }));
+        if (session !== state.session) return;
+      }
+      item.id = id;
+    }
+
     $("photo").onchange = async (e) => {
       const session = state.session;
       const files = [...e.target.files];
@@ -1540,23 +1626,31 @@
       const text = $("text").value.trim();
       const button = e.target.querySelector(".primary");
       if (button.disabled) return;
-      if (!text && !state.photos.length) return showError("boardError", "文章か写真を入れてください。");
+      if (!text && !state.photos.length && !state.files.length) return showError("boardError", "文章か写真、PDFを入れてください。");
       button.disabled = true;
       const session = state.session;
       try {
         const photos = state.photos.map((data) => data.slice(data.indexOf(",") + 1));
-        const { id } = await api("", { action: "post", date: $("date").value, text, photos });
+        const date = $("date").value, chosen = state.files;
+        for (const [i, item] of chosen.entries()) {
+          await uploadFile(item, session, (percent) => { button.textContent = `PDFを送っています ${chosen.length > 1 ? `${i + 1}/${chosen.length} ` : ""}${percent}%`; });
+          if (session !== state.session) return;
+        }
+        const { id } = await api("", { action: "post", date, text, photos, files: chosen.map((item) => item.id) });
         // 送っている間にロックされたら、画面には何も出さない。送信済みなので書きかけも消す
         if (session !== state.session) return void (state.draft = null);
         $("text").value = "";
         $("date").value = today();
         state.photos = [];
+        state.files = [];
         renderPreviews();
+        renderFiles();
         await Promise.all([playSeal(text, () => state.nodes.get(id)?.env), refresh()]);
       } catch (err) {
         handleError(err);
       } finally {
         button.disabled = false;
+        button.textContent = "封筒に入れる";
       }
     };
 
