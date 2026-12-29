@@ -94,7 +94,9 @@
     #gate p { position: absolute; left: 0; right: 0; top: calc(50% + 160px); margin: 0; text-align: center; font: 22px var(--code); letter-spacing: .08em; color: #22262b; }
 
     #board { max-width: 680px; margin: 0 auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
-    header { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
+    /* どこまで読み進めていても、すぐロックできるように上に残す */
+    header { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
+    #lock { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--text); color: #fff; font-weight: 700; }
     header h1 { font-size: 20px; margin: 0; }
     #compose { display: grid; gap: 12px; }
     #compose textarea {
@@ -223,7 +225,7 @@
   <main id="board" hidden>
     <header>
       <h1>オンライン糸電話 <small id="side"></small></h1>
-      <button class="plain" id="logout">ログアウト</button>
+      <button id="lock" type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor"/></svg>ロック</button>
     </header>
     <form id="compose">
       <div class="row">
@@ -253,7 +255,7 @@
     const $ = (id) => document.getElementById(id);
     const MAX_PHOTOS = 4; // 0 にすると写真機能を外せる (api/_board/core.js 側も合わせる)
     const MAX_PHOTO_BYTES = 700 * 1024;
-    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), open: new Set(), layout: "" };
+    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), open: new Set(), layout: "", draft: null };
 
     async function api(query, body) {
       let res;
@@ -599,12 +601,12 @@
         c.fill();
       }
 
-      const spin = (dials, duration) => new Promise((done) => {
+      const spin = (dials, duration, back = false) => new Promise((done) => {
         let begin = 0;
         const turn = (t) => {
           begin ||= t;
           const p = Math.min(1, (t - begin) / duration);
-          dials.forEach((dial) => drawDial(dial, p));
+          dials.forEach((dial) => drawDial(dial, back ? 1 - p : p));
           if (p < 1) requestAnimationFrame(turn);
           else done();
         };
@@ -675,6 +677,28 @@
           say("接続を遮断しました");
           if (!calm()) $("login").querySelector("form").animate([0, -9, 8, -6, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })), 380);
         },
+        // ロック: 扉は最初から閉じた状態で出し、手紙を一瞬も残さない
+        async shut(work) {
+          if (calm()) return work();
+          const gate = $("gate");
+          const [a, b, text] = gate.children;
+          const dials = [...gate.querySelectorAll("canvas")];
+          text.textContent = "ロックしました";
+          text.style.opacity = 1;
+          drawDial(dials[0], 1);
+          drawDial(dials[1], 1);
+          gate.hidden = false;
+          gate.animate([0, 7, -4, 2, 0].map((v) => ({ transform: `translateY(${v}px)` })), 220);
+          try {
+            await Promise.all([work(), spin(dials, 950, true)]);
+            text.style.opacity = 0;
+            const move = (el, to) => el.animate([{ transform: "none" }, { transform: `translateX(${to}%)` }], { duration: 620, fill: "both", easing: "cubic-bezier(.75, 0, .2, 1)" }).finished;
+            await Promise.all([move(a, -101), move(b, 101)]);
+          } finally {
+            gate.hidden = true;
+            gate.getAnimations({ subtree: true }).forEach((x) => x.cancel());
+          }
+        },
         // 扉を閉じる → ダイヤルを回しながら中身を用意する → 扉を開く
         async pass(prepare) {
           if (calm()) return prepare();
@@ -703,7 +727,27 @@
       };
     })();
 
+    // 書きかけは、このタブを開いている間だけ覚えておき、同じ人が入り直したら戻す
+    function keepDraft() {
+      if ($("board").hidden) return;
+      const comments = new Map([...state.nodes].map(([id, view]) => [id, view.input.value]).filter(([, text]) => text));
+      const draft = { me: state.me, date: $("date").value, text: $("text").value, photos: state.photos, comments };
+      state.draft = draft.text || draft.photos.length || comments.size ? draft : null;
+    }
+
+    function restoreDraft() {
+      const draft = state.draft;
+      state.draft = null;
+      if (!draft || draft.me !== state.me) return;
+      $("date").value = draft.date;
+      $("text").value = draft.text;
+      state.photos = draft.photos;
+      renderPreviews();
+      for (const [id, text] of draft.comments) if (state.nodes.has(id)) state.nodes.get(id).input.value = text;
+    }
+
     function showLogin(message) {
+      keepDraft();
       state.session++;
       clearTimeout(state.timer);
       Object.assign(state, { entries: [], version: "", more: false, photos: [], layout: "" });
@@ -1090,7 +1134,7 @@
       };
       opened.append(letter, comments, reply, close);
       node.append(meta, sealed, opened);
-      return { node, comments, label, env, signature: null };
+      return { node, comments, label, env, input, signature: null };
     }
 
     // 最新ページより古い日記にコメントしたときは、その日記を含むページを読み直す
@@ -1163,6 +1207,7 @@
       if (session !== state.session) return;
       showError("boardError", "");
       if (data.unchanged) return;
+      state.me = data.me;
       state.partner = data.partner;
       $("side").textContent = `${data.me}の画面`;
       $("text").placeholder = `${data.partner}さんへ。今日はどんな日でしたか？`;
@@ -1188,6 +1233,7 @@
 
     async function enter() {
       await refresh();
+      restoreDraft();
       if (!$("date").value) $("date").value = today();
       schedule();
     }
@@ -1200,6 +1246,7 @@
       secretLine.call();
       try {
         const { name } = await api("", { action: "login", password: $("password").value });
+        pending.set(false);
         $("gate").lastElementChild.textContent = `照合完了　${name}`;
         $("password").value = "";
         await secretLine.pass(enter);
@@ -1283,9 +1330,12 @@
       if (button.disabled) return;
       if (!text && !state.photos.length) return showError("boardError", "文章か写真を入れてください。");
       button.disabled = true;
+      const session = state.session;
       try {
         const photos = state.photos.map((data) => data.slice(data.indexOf(",") + 1));
         const { id } = await api("", { action: "post", date: $("date").value, text, photos });
+        // 送っている間にロックされたら、画面には何も出さない。送信済みなので書きかけも消す
+        if (session !== state.session) return void (state.draft = null);
         $("text").value = "";
         $("date").value = today();
         state.photos = [];
@@ -1314,20 +1364,40 @@
       }
     };
 
-    $("logout").onclick = async () => {
+    // ロック: まず画面から手紙を消し、それからこの端末のログインを切る。
+    // 通信できずに切れなかったときは印を残し、次に開いたときも入らずに切り直す。
+    const PENDING = "board_lock_pending";
+    const pending = {
+      get() { try { return localStorage.getItem(PENDING) === "1"; } catch { return false; } },
+      set(on) { try { on ? localStorage.setItem(PENDING, "1") : localStorage.removeItem(PENDING); } catch {} },
+    };
+
+    async function endSession() {
+      pending.set(true);
       try {
         await api("", { action: "logout" });
-        showLogin();
-      } catch (err) {
-        handleError(err);
+        pending.set(false);
+        return "";
+      } catch {
+        return "画面はロックしましたが、通信できずログインを切れませんでした。通信できる場所でこのページを開き直してください。";
       }
+    }
+
+    $("lock").onclick = async () => {
+      showLogin();
+      await secretLine.shut(async () => {
+        const session = state.session;
+        const problem = await endSession();
+        if (problem && session === state.session) showError("loginError", problem);
+      });
     };
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && !$("board").hidden) refresh().catch(handleError);
     });
 
-    enter().catch((err) => showLogin(err.status === 401 ? "" : err.message));
+    if (pending.get()) endSession().then(showLogin);
+    else enter().catch((err) => showLogin(err.status === 401 ? "" : err.message));
   </script>
 </body>
 </html>
