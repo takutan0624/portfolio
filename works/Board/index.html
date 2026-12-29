@@ -78,7 +78,13 @@
     #lead { margin: -8px 0 8px; text-align: center; font-size: 15px; letter-spacing: .14em; color: #454b52; }
     #login label { display: grid; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: .08em; color: var(--cyan); }
     #login input { font: 500 18px/1.5 var(--mincho); color: var(--text); border-radius: 0; border: 1px solid #7d8790; background: rgba(246, 247, 248, .92); caret-color: var(--cyan); }
-    #login .primary { border-radius: 0; padding: 13px 20px; font: 600 18px/1.5 var(--mincho); letter-spacing: .16em; background: #22262b; color: #f2f3f4; }
+    /* 昔の電話の回転ダイヤル。押すと指止めまで回り、一定の速さで戻る */
+    #dial { justify-self: center; position: relative; width: 196px; height: 196px; padding: 0; border-radius: 50%; background: none; color: #22262b; filter: drop-shadow(0 10px 12px rgba(30, 34, 40, .38)); transition: transform .12s; touch-action: manipulation; }
+    #dial:disabled { opacity: 1; }
+    #dial:active { transform: scale(.985); }
+    #dial svg { display: block; width: 100%; height: 100%; }
+    #dial .wheel { transform-box: view-box; transform-origin: 100px 100px; }
+    #dial span { position: absolute; inset: 0; display: grid; place-content: center; font: 700 17px/1.35 var(--mincho); letter-spacing: .06em; text-indent: .06em; }
     #login .error { text-align: center; }
     #cipher { height: 20px; overflow: hidden; text-align: center; font-size: 15px; letter-spacing: 6px; line-height: 20px; color: var(--heading); }
     #log { min-height: 66px; margin: 0; font-size: 14px; line-height: 22px; letter-spacing: .06em; color: #34525b; white-space: pre-wrap; }
@@ -243,7 +249,12 @@
       #gate div:nth-child(2) canvas { right: calc(50vw - 100px); }
       #gate p { top: calc(50% + 88px); }
     }
+    @media (max-height: 600px) {
+      #dial { width: 164px; height: 164px; }
+      #dial span { font-size: 14px; }
+    }
     @media (max-height: 520px) and (min-width: 560px) {
+      #log { display: none; }
       header small { display: inline; margin-left: 8px; }
       #login form { max-width: 780px; grid-template-columns: 1fr 1fr; gap: 48px; }
       #login h1 { font-size: min(37px, 4.4vw); }
@@ -271,7 +282,28 @@
       </label>
       <div id="cipher" aria-hidden="true"></div>
       <p class="error" id="loginError" role="alert" hidden></p>
-      <button class="primary">回線をつなぐ</button>
+      <button class="primary" id="dial">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <radialGradient id="bakelite" cx=".34" cy=".26" r=".9"><stop offset="0" stop-color="#5b6066"/><stop offset=".35" stop-color="#2a2d31"/><stop offset="1" stop-color="#0d0e10"/></radialGradient>
+            <linearGradient id="wheel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f5f6"/><stop offset=".3" stop-color="#aeb4ba"/><stop offset=".55" stop-color="#e3e6e8"/><stop offset="1" stop-color="#7d848b"/></linearGradient>
+            <linearGradient id="stop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#7a8188"/></linearGradient>
+          </defs>
+          <circle cx="100" cy="100" r="99" fill="url(#bakelite)"/>
+          <circle cx="100" cy="100" r="90" fill="#f3efe4" stroke="#000" stroke-opacity=".55" stroke-width="1.5"/>
+          <g fill="#22262b" font-family="Georgia, serif" font-size="16" font-weight="700" text-anchor="middle"><text x="161.5" y="70.1">1</text><text x="135.5" y="44.1">2</text><text x="100" y="34.6">3</text><text x="64.5" y="44.1">4</text><text x="38.5" y="70.1">5</text><text x="29" y="105.6">6</text><text x="38.5" y="141.1">7</text><text x="64.5" y="167.1">8</text><text x="100" y="176.6">9</text><text x="135.5" y="167.1">0</text></g>
+          <g class="wheel">
+            <path fill="url(#wheel)" fill-rule="evenodd" d="M12 100a88 88 0 1 0 176 0a88 88 0 1 0-176 0zM148.5 64.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM122.5 38.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM87 29a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM51.5 38.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM25.5 64.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM16 100a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM25.5 135.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM51.5 161.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM87 171a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM122.5 161.5a13 13 0 1 0 26 0a13 13 0 1 0-26 0z"/>
+            <g fill="none" stroke="#3b4147" stroke-opacity=".75" stroke-width="1.6"><circle cx="161.5" cy="64.5" r="13"/><circle cx="135.5" cy="38.5" r="13"/><circle cx="100" cy="29" r="13"/><circle cx="64.5" cy="38.5" r="13"/><circle cx="38.5" cy="64.5" r="13"/><circle cx="29" cy="100" r="13"/><circle cx="38.5" cy="135.5" r="13"/><circle cx="64.5" cy="161.5" r="13"/><circle cx="100" cy="171" r="13"/><circle cx="135.5" cy="161.5" r="13"/></g>
+            <circle cx="100" cy="100" r="87" fill="none" stroke="#fff" stroke-opacity=".7"/>
+          </g>
+          <circle cx="100" cy="100" r="47" fill="url(#bakelite)"/>
+          <circle cx="100" cy="100" r="42" fill="#f8f6ef" stroke="#b9b2a0"/>
+          <path d="M188.1 135.6L154.5 119.8" stroke="#000" stroke-opacity=".35" stroke-width="8" stroke-linecap="round" transform="translate(1.5 3)"/>
+          <path d="M188.1 135.6L154.5 119.8" stroke="url(#stop)" stroke-width="7" stroke-linecap="round"/>
+        </svg>
+        <span>回線を<br>つなぐ</span>
+      </button>
       <p id="log" aria-hidden="true"></p>
       </div>
     </form>
@@ -1513,20 +1545,34 @@
       schedule();
     }
 
+    // 指止めまで回してから、ばねの力でジーッと一定の速さで戻る。接続の確認は並行して進める
+    async function turnDial() {
+      if (calm()) return;
+      const angle = 292, forward = 420, back = 760;
+      await $("dial").querySelector(".wheel").animate([
+        { transform: "rotate(0deg)", easing: "cubic-bezier(.45, 0, .3, 1)" },
+        { transform: `rotate(${angle}deg)`, offset: forward / (forward + back + 60), easing: "linear" },
+        { transform: `rotate(${angle}deg)`, offset: (forward + 60) / (forward + back + 60), easing: "cubic-bezier(.3, .1, .8, .95)" },
+        { transform: "rotate(0deg)" },
+      ], { duration: forward + back + 60 }).finished.catch(() => {});
+    }
+
     $("login").querySelector("form").onsubmit = async (e) => {
       e.preventDefault();
       const button = e.target.querySelector("button");
       button.disabled = true;
       showError("loginError", "");
       secretLine.call();
+      const turned = turnDial();
       try {
-        const { name } = await api("", { action: "login", password: $("password").value });
+        const [{ name }] = await Promise.all([api("", { action: "login", password: $("password").value }), turned]);
         pending.set(false);
         $("gate").lastElementChild.textContent = `照合完了　${name}`;
         $("password").value = "";
         await secretLine.pass(enter);
         secretLine.stop();
       } catch (err) {
+        await turned;
         secretLine.reject();
         showError("loginError", err.message);
       } finally {
