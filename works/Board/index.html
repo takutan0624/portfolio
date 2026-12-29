@@ -17,6 +17,7 @@
       --text: #f5f5f7;
       --muted: #a0a3ad;
       --cyan: #29e6ff;
+      --accent: #29e6ff;
       --warm: #d4b36a;
       --danger: #ff8f8f;
       --paper: #f6efdf;
@@ -103,6 +104,17 @@
     #previews div { text-align: center; }
     #previews img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
     #boardError { margin-top: 12px; }
+    header small { display: block; font-size: 14px; font-weight: 400; color: var(--accent); }
+    #unread { margin: 28px 0 0; padding: 10px 14px; border: 1px solid var(--seal); color: #ffb3a9; }
+    /* 自分が出した手紙は右、届いた手紙は左。封筒の色も分ける */
+    .entry.mine { display: grid; justify-items: end; }
+    .entry.mine > * { justify-self: end; }
+    .entry.mine > .opened { width: 100%; }
+    .entry.mine .env, #stage.mine .env { --env: #a9b9c4; --env-inside: #64757f; }
+    .status { color: var(--muted); }
+    .status.new { color: #ffb3a9; }
+    .status.read { color: var(--cyan); }
+    .env.broken .seal { clip-path: polygon(0 0, 58% 0, 44% 24%, 60% 45%, 42% 68%, 55% 100%, 0 100%); rotate: -14deg; }
     #empty { color: var(--muted); margin-top: 48px; }
     .day { font-size: 22px; line-height: 1.4; color: var(--warm); margin: 48px 0 16px; padding-top: 20px; border-top: 1px solid var(--line); }
     .entry { margin-bottom: 36px; }
@@ -151,9 +163,11 @@
       box-shadow: 0 2px 4px rgba(50, 15, 5, .6), inset 0 1px 2px rgba(255, 210, 195, .6), inset 0 -2px 4px rgba(70, 5, 0, .6);
     }
     .env .seal::before { content: "糸"; font: 600 46cqw/1 var(--pen); color: #8a241d; text-shadow: 0 1px 0 rgba(255, 190, 175, .5), 0 -1px 0 rgba(60, 5, 0, .6); }
-    .sealed { display: block; width: 210px; max-width: 70%; margin-top: 10px; padding: 0; border: 0; background: none; text-align: left; transition: transform .2s; }
+    .sealed { display: block; width: 230px; max-width: 78%; margin-top: 10px; padding: 0; border: 0; background: none; text-align: left; transition: transform .2s; }
     .sealed:hover { transform: translateY(-3px); }
-    .sealed span { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
+    .sealed > span:last-child { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
+    .status { font-style: normal; white-space: pre-line; }
+    .entry.mine .sealed { text-align: right; }
     #stage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden; background: rgba(5, 6, 8, .88); }
     #stage .env { width: min(300px, 74vw); margin-top: 22vh; }
     /* 三つ折りの便せん: 中央の段に、上下の段が手前へ折り重なっている */
@@ -176,9 +190,6 @@
       <div id="wire"></div>
       <h1 aria-label="オンライン糸電話">オンライン糸電話</h1>
       <p id="lead">二人だけの秘密回線です。</p>
-      <label>コードネーム（名前）
-        <input id="name" maxlength="20" autocomplete="nickname" required>
-      </label>
       <label>合言葉（パスワード）
         <input id="password" type="password" autocomplete="current-password" required>
       </label>
@@ -191,7 +202,7 @@
 
   <main id="board" hidden>
     <header>
-      <h1>オンライン糸電話</h1>
+      <h1>オンライン糸電話 <small id="side"></small></h1>
       <button class="plain" id="logout">ログアウト</button>
     </header>
     <form id="compose">
@@ -208,6 +219,7 @@
       </div>
     </form>
     <p class="error" id="boardError" role="alert" hidden></p>
+    <p id="unread" role="status" hidden></p>
     <p id="empty" hidden>まだ日記はありません。最初の一日を書いてみましょう。</p>
     <div id="list"></div>
     <button class="plain" id="older" hidden>以前の日記を見る</button>
@@ -218,16 +230,10 @@
 
   <script>
     const POLL_MS = 10000;
-    const NAME_KEY = "board_name";
     const $ = (id) => document.getElementById(id);
     const MAX_PHOTOS = 4; // 0 にすると写真機能を外せる (api/_board/core.js 側も合わせる)
     const MAX_PHOTO_BYTES = 700 * 1024;
     const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), open: new Set(), layout: "" };
-
-    const storage = {
-      get() { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return this.value || ""; } },
-      set(v) { this.value = v; try { localStorage.setItem(NAME_KEY, v); } catch {} },
-    };
 
     async function api(query, body) {
       let res;
@@ -339,7 +345,7 @@
         const left = box.left - base.left + 42, right = box.right - base.left - 42, cy = box.top - base.top + box.height * .62;
         const color = alarm ? "#ff5a4d" : "#29e6ff";
         ctx.beginPath();
-        for (let i = 0; i < POINTS; i++) ctx.lineTo(left + ((right - left) * i) / (POINTS - 1), cy + Math.max(-46, Math.min(46, y[i])));
+        for (let i = 0; i < POINTS; i++) ctx.lineTo(left + ((right - left) * i) / (POINTS - 1), cy + 44 * Math.tanh(y[i] / 44));
         ctx.strokeStyle = color;
         ctx.lineWidth = 2;
         ctx.shadowColor = color;
@@ -395,7 +401,7 @@
       $("login").addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") pointer = { x: e.clientX, y: e.clientY + scrollY }; });
       $("login").addEventListener("pointerleave", () => { pointer = null; });
       $("login").addEventListener("input", (e) => {
-        pluck(9 + Math.random() * 5);
+        pluck(4 + Math.random() * 3);
         if (e.target.id === "password") $("cipher").textContent = Array.from({ length: Math.min(14, e.target.value.length) }, kana).join("");
       });
       addEventListener("resize", () => {
@@ -426,8 +432,8 @@
         reject() {
           mode = "idle";
           alarmAt = performance.now();
-          pluck(24, 20);
-          pluck(-24, 60);
+          pluck(8, 20);
+          pluck(-8, 60);
           say("接続を遮断しました");
           if (!calm()) $("login").querySelector("form").animate([0, -9, 8, -6, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })), 380);
         },
@@ -463,7 +469,6 @@
       $("list").replaceChildren();
       $("board").hidden = true;
       $("login").hidden = false;
-      $("name").value = storage.get();
       showError("loginError", message);
       secretLine.start();
     }
@@ -490,7 +495,7 @@
     function metaLine(item, onDelete, question) {
       const meta = el("div", "meta");
       meta.append(el("b", "", item.name), el("time", "", time(item.at)));
-      if (item.name === storage.get()) meta.append(deleteButton(onDelete, question));
+      if (item.mine) meta.append(deleteButton(onDelete, question));
       return meta;
     }
 
@@ -544,13 +549,14 @@
     }
 
     // 封筒の動きを大きく見せる。画面をタップすると飛ばせる。
-    async function play(text, steps) {
+    async function play(text, mine, steps) {
       if (calm()) return;
       const stage = $("stage");
       const env = envelope(text);
       const part = (name) => (name ? env.querySelector("." + name) : env);
       let skipped = false;
       stage.replaceChildren(env);
+      stage.classList.toggle("mine", mine);
       stage.onclick = () => {
         skipped = true;
         stage.getAnimations({ subtree: true }).forEach((a) => a.finish());
@@ -587,7 +593,7 @@
     const bottomFold = [{ transform: "rotateX(179deg)" }, { transform: "rotateX(0deg)" }];
     const hold = (frame) => [frame, frame];
 
-    const playOpen = (text) => play(text, [
+    const playOpen = (text, mine) => play(text, mine, [
       (move) => Promise.all([
         move("f0", hold(topFold[0]), 1),
         move("f2", hold(bottomFold[0]), 1),
@@ -604,7 +610,7 @@
       (move, stage) => stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 350, fill: "both" }).finished,
     ]);
 
-    const playSeal = (text) => play(text, [
+    const playSeal = (text) => play(text, true, [
       (move) => Promise.all([
         move("seal", hold({ opacity: 0 }), 1),
         move("flap", hold(flapOpen.at(-1)), 1),
@@ -621,14 +627,15 @@
     ]);
 
     function createEntry(entry) {
-      const node = el("article", "entry");
+      const node = el("article", entry.mine ? "entry mine" : "entry");
       const meta = metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。");
       const remove = meta.querySelector("button");
       const sealed = el("button", "sealed");
       const label = el("span");
       sealed.type = "button";
-      sealed.append(envelope(), label);
-      const opened = el("div");
+      const env = envelope();
+      sealed.append(env, label);
+      const opened = el("div", "opened");
       const letter = el("div", "letter");
       letter.tabIndex = -1;
       if (entry.text) letter.append(el("p", "body", entry.text));
@@ -654,10 +661,19 @@
         // 写真は手紙を開けたときに初めて読み込む
         letter.querySelectorAll("img:not([src])").forEach((img) => { img.src = "/api/board?photo=" + img.dataset.id; });
         sealed.disabled = true;
-        await playOpen(entry.text);
+        await playOpen(entry.text, entry.mine);
         sealed.disabled = false;
         show(true);
         letter.focus({ preventScroll: true });
+        const current = state.entries.find((e) => e.id === entry.id);
+        if (entry.mine || !current || current.openedAt) return;
+        try {
+          await api("", { action: "open", id: entry.id });
+          await refresh();
+          await reloadOlder(entry.id);
+        } catch (err) {
+          handleError(err);
+        }
       };
       const close = el("button", "plain", "封筒に戻す");
       close.type = "button";
@@ -678,7 +694,7 @@
         if (!text || send.disabled) return;
         send.disabled = true;
         try {
-          await api("", { action: "comment", id: entry.id, name: storage.get(), text });
+          await api("", { action: "comment", id: entry.id, text });
           input.value = "";
           await refresh();
           await reloadOlder(entry.id);
@@ -690,7 +706,7 @@
       };
       opened.append(letter, comments, reply, close);
       node.append(meta, sealed, opened);
-      return { node, comments, label, signature: null };
+      return { node, comments, label, env, signature: null };
     }
 
     // 最新ページより古い日記にコメントしたときは、その日記を含むページを読み直す
@@ -705,6 +721,17 @@
       render();
     }
 
+    function showStatus({ label, env }, entry) {
+      const opened = Boolean(entry.openedAt);
+      const status = entry.mine
+        ? (opened ? `${state.partner}さんが開封しました\n${time(entry.openedAt)}` : `${state.partner}さんはまだ開封していません`)
+        : (opened ? `${time(entry.openedAt)} に開封` : "未開封の手紙です");
+      const node = el("em", "status " + (opened ? "read" : entry.mine ? "" : "new"), status);
+      const count = entry.comments.length ? `コメント${entry.comments.length}件` : "";
+      env.classList.toggle("broken", opened);
+      label.replaceChildren(node, ...(count ? [el("br"), count] : []));
+    }
+
     // 書きかけのコメントを消さないよう、変わった部分だけ描き直す
     function render() {
       const items = [];
@@ -717,7 +744,7 @@
           lastDay = entry.date;
         }
         const view = state.nodes.get(entry.id) || createEntry(entry);
-        const signature = JSON.stringify(entry.comments);
+        const signature = JSON.stringify([entry.openedAt, entry.comments]);
         if (view.signature !== signature) {
           view.comments.replaceChildren(...entry.comments.map((c) => {
             const li = el("li");
@@ -725,7 +752,7 @@
             return li;
           }));
           view.signature = signature;
-          view.label.textContent = "手紙を開ける" + (entry.comments.length ? `（コメント${entry.comments.length}件）` : "");
+          showStatus(view, entry);
         }
         view.comments.hidden = !entry.comments.length;
         nodes.set(entry.id, view);
@@ -739,6 +766,9 @@
         if (focused && $("list").contains(focused)) focused.focus({ preventScroll: true });
         state.layout = layout;
       }
+      const unread = state.entries.filter((e) => !e.mine && !e.openedAt).length;
+      $("unread").textContent = `${state.partner}さんから未開封の手紙が${unread}通届いています`;
+      $("unread").hidden = !unread;
       $("older").hidden = !state.more;
       $("empty").hidden = state.entries.length > 0;
     }
@@ -749,6 +779,9 @@
       if (session !== state.session) return;
       showError("boardError", "");
       if (data.unchanged) return;
+      state.partner = data.partner;
+      $("side").textContent = `${data.me}の画面`;
+      $("text").placeholder = `${data.partner}さんへ。今日はどんな日でしたか？`;
       const oldest = data.entries.at(-1)?.id;
       const kept = data.more ? state.entries.filter((e) => e.id < oldest) : [];
       state.more = kept.length ? state.more : data.more;
@@ -777,15 +810,13 @@
 
     $("login").querySelector("form").onsubmit = async (e) => {
       e.preventDefault();
-      const name = $("name").value.trim();
-      if (!name) return showError("loginError", "名前を入力してください。");
       const button = e.target.querySelector("button");
       button.disabled = true;
       showError("loginError", "");
       secretLine.call();
       try {
-        await api("", { action: "login", password: $("password").value });
-        storage.set(name);
+        const { name } = await api("", { action: "login", password: $("password").value });
+        $("gate").lastElementChild.textContent = `照合完了　${name}`;
         $("password").value = "";
         await secretLine.pass(enter);
         secretLine.stop();
@@ -870,7 +901,7 @@
       button.disabled = true;
       try {
         const photos = state.photos.map((data) => data.slice(data.indexOf(",") + 1));
-        await api("", { action: "post", name: storage.get(), date: $("date").value, text, photos });
+        await api("", { action: "post", date: $("date").value, text, photos });
         $("text").value = "";
         $("date").value = today();
         state.photos = [];

@@ -21,6 +21,18 @@ export function createFirestoreStore(db, FieldValue) {
       const snap = await q.limit(limit).get();
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     },
+    async getEntry(id) {
+      const snap = await entries.doc(id).get();
+      return snap.exists ? { id, ...snap.data() } : null;
+    },
+    async markOpened(id, at) {
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(entries.doc(id));
+        if (!snap.exists || snap.data().openedAt) return;
+        tx.update(entries.doc(id), { openedAt: at });
+        bump(tx);
+      });
+    },
     async getPhoto(id) {
       const snap = await photoDocs.doc(id).get();
       return snap.exists ? snap.data().payload : null;

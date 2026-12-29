@@ -6,7 +6,6 @@ import { isPasswordHash, verifyPassword } from "./password.js";
 const COOKIE = "board_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TEXT = 2000;
-const MAX_NAME = 20;
 const MAX_COMMENT = 500;
 const MAX_PHOTOS = 4; // 0 にすると写真の投稿を受け付けない (index.html 側の MAX_PHOTOS も合わせる)
 const MAX_PHOTO_BYTES = 700 * 1024; // Firestore の1件1MBの上限に収めるため
@@ -20,20 +19,27 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(hmac(key, String(a)), hmac(key, String(b)));
 }
 
-// パスワードも鍵に含めるので、変更すると全端末がログアウトされる。
-function sessionKey({ passwordHash, secret }) {
-  return hmac(secret, `session:${passwordHash}`);
+// 本人のパスワードハッシュも鍵に含めるので、変更するとその人の全端末がログアウトされる。
+function sign(cfg, member, exp) {
+  return hmac(hmac(cfg.secret, `session:${member.id}:${member.hash}`), exp).toString("base64url");
 }
 
-function createToken(cfg, now) {
+function createToken(cfg, member, now) {
   const exp = String(now + SESSION_MS);
-  return `${exp}.${hmac(sessionKey(cfg), exp).toString("base64url")}`;
+  return `${member.id}.${exp}.${sign(cfg, member, exp)}`;
 }
 
-function isValidToken(cfg, token, now) {
-  const [exp, sig] = String(token || "").split(".");
-  if (!exp || !sig || !(Number(exp) > now)) return false;
-  return safeEqual(sig, hmac(sessionKey(cfg), exp).toString("base64url"));
+function memberFromToken(cfg, token, now) {
+  const [id, exp, sig] = String(token || "").split(".");
+  const member = cfg.members.find((m) => m.id === id);
+  if (!member || !sig || !(Number(exp) > now)) return null;
+  return safeEqual(sig, sign(cfg, member, exp)) ? member : null;
+}
+
+// どちらのパスワードかで、どちらの人かを決める
+async function memberFromPassword(cfg, password) {
+  const results = await Promise.all(cfg.members.map((m) => verifyPassword(password, m.hash)));
+  return cfg.members[results.indexOf(true)] || null;
 }
 
 function readCookie(req) {
@@ -68,20 +74,22 @@ function decryptJson(secret, payload) {
   try {
     return JSON.parse(decrypt(secret, payload).toString("utf8"));
   } catch {
-    return { name: "?", text: "(この内容は復号できませんでした)" };
+    return { by: "", text: "(この内容は復号できませんでした)" };
   }
 }
 
-function toEntry(secret, row) {
+function toEntry(cfg, me, row) {
+  const reveal = (item) => {
+    const { by, text } = decryptJson(cfg.secret, item.payload);
+    const author = cfg.members.find((m) => m.id === by);
+    return { id: item.id, at: item.at, text, name: author?.name || "?", mine: by === me.id };
+  };
   return {
-    id: row.id,
+    ...reveal(row),
     date: row.date,
-    at: row.at,
     photos: row.photos || [],
-    ...decryptJson(secret, row.payload),
-    comments: (row.comments || [])
-      .map((c) => ({ id: c.id, at: c.at, ...decryptJson(secret, c.payload) }))
-      .sort((a, b) => a.at - b.at),
+    openedAt: row.openedAt || null,
+    comments: (row.comments || []).map(reveal).sort((a, b) => a.at - b.at),
   };
 }
 
@@ -125,15 +133,16 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
     if (req.method !== "GET" && req.method !== "POST") return fail(405, "Method Not Allowed");
 
     const cfg = getConfig();
-    if (!isPasswordHash(cfg.passwordHash) || cfg.secret.length < MIN_SECRET) {
+    if (cfg.members.length !== 2 || !cfg.members.every((m) => m.name && isPasswordHash(m.hash)) || cfg.secret.length < MIN_SECRET) {
       return fail(503, "交換日記の初期設定がまだ終わっていません。");
     }
 
     try {
-      const authed = isValidToken(cfg, readCookie(req), now());
+      const me = memberFromToken(cfg, readCookie(req), now());
+      const isAuthor = (item) => decryptJson(cfg.secret, item.payload).by === me.id;
 
       if (req.method === "GET") {
-        if (!authed) return fail(401, "ログインしてください。");
+        if (!me) return fail(401, "ログインしてください。");
         const store = await getStore();
 
         if (req.query?.photo !== undefined) {
@@ -154,7 +163,9 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         const rows = await store.list({ before, limit: PAGE_SIZE + 1 });
         return res.status(200).json({
           version: String(version),
-          entries: rows.slice(0, PAGE_SIZE).map((row) => toEntry(cfg.secret, row)),
+          me: me.name,
+          partner: cfg.members.find((m) => m !== me).name,
+          entries: rows.slice(0, PAGE_SIZE).map((row) => toEntry(cfg, me, row)),
           more: rows.length > PAGE_SIZE,
         });
       }
@@ -172,12 +183,13 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         if (!(await store.takeLoginAttempt(key, now()))) {
           return fail(429, "試行回数が多すぎます。15分ほど待ってからもう一度お試しください。");
         }
-        if (!(await verifyPassword(body.password, cfg.passwordHash))) {
+        const member = await memberFromPassword(cfg, body.password);
+        if (!member) {
           return fail(401, "パスワードが違います。");
         }
         await store.clearLoginAttempts(key);
-        res.setHeader("Set-Cookie", cookie(createToken(cfg, now()), SESSION_MS));
-        return res.status(200).json({ ok: true });
+        res.setHeader("Set-Cookie", cookie(createToken(cfg, member, now()), SESSION_MS));
+        return res.status(200).json({ ok: true, name: member.name });
       }
 
       if (body.action === "logout") {
@@ -185,16 +197,14 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         return res.status(200).json({ ok: true });
       }
 
-      if (!authed) return fail(401, "ログインしてください。");
+      if (!me) return fail(401, "ログインしてください。");
 
       if (body.action === "post" || body.action === "comment") {
         const max = body.action === "post" ? MAX_TEXT : MAX_COMMENT;
-        const name = String(body.name || "").trim();
         const text = String(body.text || "").trim();
-        if (!name || name.length > MAX_NAME) return fail(400, `名前は1〜${MAX_NAME}文字で入力してください。`);
         if (text.length > max) return fail(400, `${max}文字以内で入力してください。`);
         const at = now();
-        const payload = encryptJson(cfg.secret, { name, text });
+        const payload = encryptJson(cfg.secret, { by: me.id, text });
 
         if (body.action === "comment") {
           if (!text) return fail(400, "コメントを入力してください。");
@@ -222,10 +232,24 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         return res.status(200).json({ ok: true });
       }
 
+      if (body.action === "open") {
+        if (!isId(body.id)) return fail(400, "Invalid id");
+        const store = await getStore();
+        const entry = await store.getEntry(body.id);
+        if (!entry) return fail(404, "この手紙は削除されています。");
+        // 自分の手紙を読み返しても開封にはならない。最初の1回だけ記録する
+        if (!isAuthor(entry) && !entry.openedAt) await store.markOpened(body.id, now());
+        return res.status(200).json({ ok: true });
+      }
+
       if (body.action === "delete") {
         if (!isId(body.id)) return fail(400, "Invalid id");
         if (body.commentId !== undefined && !isId(body.commentId)) return fail(400, "Invalid id");
         const store = await getStore();
+        const entry = await store.getEntry(body.id);
+        const target = body.commentId ? entry?.comments?.find((c) => c.id === body.commentId) : entry;
+        if (!target) return res.status(200).json({ ok: true });
+        if (!isAuthor(target)) return fail(403, "自分が書いたものだけ削除できます。");
         if (body.commentId) await store.removeComment(body.id, body.commentId);
         else await store.removeEntry(body.id);
         return res.status(200).json({ ok: true });
