@@ -1,4 +1,4 @@
-// ふたりの交換日記: 認証・暗号化・リクエスト処理。
+// オンライン糸電話 (ふたりの交換日記): 認証・暗号化・リクエスト処理。
 // "_" で始まるフォルダなので Vercel はこのファイルを公開APIとして扱わない。
 import crypto from "node:crypto";
 import { isPasswordHash, verifyPassword } from "./password.js";

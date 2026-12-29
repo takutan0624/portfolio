@@ -1,4 +1,4 @@
-// ふたりの交換日記 API
+// オンライン糸電話 (ふたりの交換日記) API
 // 必要な環境変数 (Vercel):
 // (最初の2つは node scripts/board-setup.mjs で作る。値は Git に入れない)
 //   BOARD_PASSWORD_HASH  二人で使うパスワードをハッシュ化したもの
