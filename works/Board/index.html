@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#dcdee1">
   <title>オンライン糸電話</title>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Klee+One:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600;700&family=Klee+One:wght@400;600&display=swap">
   <style>
     :root {
       color-scheme: light;
@@ -28,7 +28,7 @@
       --env-inside: #a88f60;
       --seal: #a8322b;
       --rule: rgba(120, 95, 60, .28);
-      --code: "DotGothic16", "Hiragino Kaku Gothic ProN", monospace;
+      --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
       --pen: "Klee One", "Klee", "Hiragino Mincho ProN", "Yu Mincho", serif;
       --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .5' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .55 -.17'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
     }
@@ -65,22 +65,22 @@
     .error { color: var(--danger); font-size: 14px; margin: 0; }
 
     /* ログイン: 糸電話の秘密回線。背景と糸は canvas#line に描く */
-    #login { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 16px 24px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #eceef0, #cfd2d6 80%); font-family: var(--code); }
+    #login { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 16px 24px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #eceef0, #cfd2d6 80%); font-family: var(--mincho); font-weight: 500; }
     #line { position: absolute; inset: 0; width: 100%; height: 100%; }
     #login::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(60, 70, 80, .055) 2px 3px); }
-    #login form { position: relative; width: 100%; max-width: 360px; display: grid; gap: 16px; }
+    #login form { position: relative; z-index: 1; width: 100%; max-width: 360px; display: grid; gap: 16px; }
     #wire { height: 132px; touch-action: none; cursor: grab; }
-    #login h1 { font-size: 30px; font-weight: 400; line-height: 1.3; margin: 0; text-align: center; }
+    #login h1 { font-size: min(37px, 9.6vw); font-weight: 600; line-height: 1.4; letter-spacing: .07em; margin: 0 -.07em 0 0; text-align: center; white-space: nowrap; }
     /* 背景の暗号文字と重なっても読めるよう、地の色でふちどる */
     #login h1, #lead, #login label, #log, #login .error { text-shadow: 0 0 3px #e6e8ea, 0 0 6px #e6e8ea, 0 0 10px #e6e8ea, 0 0 14px #e6e8ea; }
-    #lead { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
-    #login label { display: grid; gap: 6px; font-size: 14px; color: var(--cyan); }
-    #login input { font: 18px/1.5 var(--code); color: var(--text); border-radius: 0; border: 1px solid #7d8790; background: rgba(246, 247, 248, .92); caret-color: var(--cyan); }
-    #login .primary { border-radius: 0; padding: 13px 20px; font: 18px/1.5 var(--code); background: #22262b; color: #f2f3f4; }
+    #lead { margin: -8px 0 8px; text-align: center; font-size: 15px; letter-spacing: .14em; color: #454b52; }
+    #login label { display: grid; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: .08em; color: var(--cyan); }
+    #login input { font: 500 18px/1.5 var(--mincho); color: var(--text); border-radius: 0; border: 1px solid #7d8790; background: rgba(246, 247, 248, .92); caret-color: var(--cyan); }
+    #login .primary { border-radius: 0; padding: 13px 20px; font: 600 18px/1.5 var(--mincho); letter-spacing: .16em; background: #22262b; color: #f2f3f4; }
     #login .error { text-align: center; }
-    #cipher { height: 20px; overflow: hidden; text-align: center; font-size: 14px; letter-spacing: 6px; line-height: 20px; color: var(--heading); }
-    #log { min-height: 66px; margin: 0; font-size: 13px; line-height: 22px; color: #3f5f68; white-space: pre-wrap; }
-    #stamp { position: absolute; top: 4px; right: 0; padding: 2px 10px; border: 3px double #b3271d; color: #b3271d; font: 600 22px/1.4 var(--pen); transform: rotate(9deg); opacity: .85; }
+    #cipher { height: 20px; overflow: hidden; text-align: center; font-size: 15px; letter-spacing: 6px; line-height: 20px; color: var(--heading); }
+    #log { min-height: 66px; margin: 0; font-size: 14px; line-height: 22px; letter-spacing: .06em; color: #34525b; white-space: pre-wrap; }
+    #stamp { position: absolute; top: 4px; right: 0; padding: 2px 10px; border: 3px double #b3271d; color: #b3271d; font: 700 22px/1.4 var(--mincho); letter-spacing: .08em; transform: rotate(9deg); opacity: .85; }
     /* 合言葉が通ったあとに左右へ開く扉 */
     #gate { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
     #gate div { position: absolute; top: 0; bottom: 0; width: 50.2%; background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(70, 80, 90, .3) 46px 48px), linear-gradient(#d3d6da, #b3b8be); }
@@ -91,7 +91,7 @@
     #gate canvas { position: absolute; top: calc(50% - 140px); width: 280px; height: 280px; }
     #gate div:first-child canvas { left: calc(50vw - 140px); }
     #gate div:nth-child(2) canvas { right: calc(50vw - 140px); }
-    #gate p { position: absolute; left: 0; right: 0; top: calc(50% + 160px); margin: 0; text-align: center; font: 22px var(--code); letter-spacing: .08em; color: #22262b; }
+    #gate p { position: absolute; left: 0; right: 0; top: calc(50% + 160px); margin: 0; text-align: center; font: 600 24px var(--mincho); letter-spacing: .08em; color: #22262b; }
 
     #board { max-width: 680px; margin: 0 auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
     /* どこまで読み進めていても、すぐロックできるように上に残す */
@@ -287,6 +287,7 @@
     // ログイン画面の演出。見た目だけで、合言葉の確認はすべてサーバーが行う。
     const secretLine = (() => {
       const KANA = "いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆめみしゑひもせす";
+      const MINCHO = '"Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif';
       const POINTS = 96, STEP = 1000 / 180, CELL = 30, CUP = 46;
       const kana = () => KANA[Math.floor(Math.random() * KANA.length)];
       const canvas = $("line"), ctx = canvas.getContext("2d");
@@ -306,7 +307,7 @@
           c.width = width * ratio;
           c.height = height * ratio;
           x.setTransform(ratio, 0, 0, ratio, 0, 0);
-          x.font = "15px DotGothic16, monospace";
+          x.font = `500 15px ${MINCHO}`;
           x.textAlign = "center";
           x.textBaseline = "middle";
         }
@@ -458,7 +459,7 @@
       }
 
       function drawRiders(dt) {
-        ctx.font = "17px DotGothic16, monospace";
+        ctx.font = `700 17px ${MINCHO}`;
         riders = riders.filter((r) => {
           r.u += dt / 900;
           if (r.u >= 1) {
@@ -477,7 +478,7 @@
           ctx.restore();
           return true;
         });
-        ctx.font = "15px DotGothic16, monospace";
+        ctx.font = `500 15px ${MINCHO}`;
         rings = rings.filter((r) => {
           r.age += dt / 700;
           if (r.age >= 1) return false;
@@ -582,7 +583,7 @@
           disc(r, n % 2 ? "#c9cdd2" : "#eceef0", n % 2 ? "#eef0f1" : "#b9bec4");
           c.save();
           c.rotate(angle);
-          c.font = `${font}px DotGothic16, monospace`;
+          c.font = `600 ${font}px ${MINCHO}`;
           for (let i = 0; i < count; i++) {
             c.save();
             c.rotate((i / count) * Math.PI * 2);
