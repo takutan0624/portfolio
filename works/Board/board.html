@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0c0f">
+  <title>ふたりの交換日記</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c0f;
+      --surface: #16181d;
+      --line: #2a2d35;
+      --text: #f5f5f7;
+      --muted: #a0a3ad;
+      --cyan: #29e6ff;
+      --warm: #d4b36a;
+      --danger: #ff8f8f;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    input, textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    .primary {
+      background: var(--warm);
+      color: #1b1607;
+      font-weight: 700;
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 20px;
+      white-space: nowrap;
+    }
+    .plain { background: none; border: 0; color: var(--muted); padding: 8px; font-size: 14px; }
+    .plain:hover { color: var(--text); }
+    .error { color: var(--danger); font-size: 14px; margin: 0; }
+
+    #login { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+    #login form { width: 100%; max-width: 340px; display: grid; gap: 18px; }
+    #login h1 { font-size: 26px; line-height: 1.4; margin: 0; }
+    #login label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+    #login input { font-size: 16px; color: var(--text); }
+
+    #board { max-width: 680px; margin: 0 auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
+    header { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
+    header h1 { font-size: 20px; margin: 0; }
+    #compose { display: grid; gap: 12px; }
+    #compose textarea { min-height: 120px; resize: vertical; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    #date { width: auto; }
+    .file { position: relative; color: var(--cyan); font-size: 15px; padding: 8px 0; cursor: pointer; }
+    .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .file:focus-within { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    #previews { display: flex; flex-wrap: wrap; gap: 10px; }
+    #previews div { text-align: center; }
+    #previews img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
+    #boardError { margin-top: 12px; }
+    #empty { color: var(--muted); margin-top: 48px; }
+    .day { font-size: 22px; line-height: 1.4; color: var(--warm); margin: 48px 0 16px; padding-top: 20px; border-top: 1px solid var(--line); }
+    .entry { margin-bottom: 36px; }
+    .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .meta b { color: var(--text); font-size: 15px; }
+    .meta .plain { font-size: 13px; padding: 4px; }
+    .body { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; margin-top: 12px; }
+    .photos img { display: block; width: 100%; max-height: 520px; object-fit: contain; background: var(--surface); border-radius: 12px; }
+    .comments { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+    .comments li { background: var(--surface); border-radius: 12px; padding: 8px 14px; }
+    .comments .body { font-size: 15px; margin: 0; }
+    .reply { display: flex; gap: 8px; margin-top: 10px; }
+    .reply input { flex: 1; min-width: 0; }
+    .reply button { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; white-space: nowrap; }
+    #older { display: block; margin: 24px auto; }
+  </style>
+</head>
+<body>
+  <main id="login" hidden>
+    <form>
+      <h1>ふたりの交換日記</h1>
+      <label>名前
+        <input id="name" maxlength="20" autocomplete="nickname" required>
+      </label>
+      <label>パスワード
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="error" id="loginError" role="alert" hidden></p>
+      <button class="primary">入る</button>
+    </form>
+  </main>
+
+  <main id="board" hidden>
+    <header>
+      <h1>ふたりの交換日記</h1>
+      <button class="plain" id="logout">ログアウト</button>
+    </header>
+    <form id="compose">
+      <div class="row">
+        <input id="date" type="date" aria-label="日付" required>
+      </div>
+      <textarea id="text" maxlength="2000" aria-label="日記" placeholder="今日はどんな日でしたか？"></textarea>
+      <div id="previews"></div>
+      <div class="row">
+        <label class="file" id="photoLabel">写真を追加
+          <input id="photo" type="file" accept="image/*" multiple>
+        </label>
+        <button class="primary">日記を残す</button>
+      </div>
+    </form>
+    <p class="error" id="boardError" role="alert" hidden></p>
+    <p id="empty" hidden>まだ日記はありません。最初の一日を書いてみましょう。</p>
+    <div id="list"></div>
+    <button class="plain" id="older" hidden>以前の日記を見る</button>
+  </main>
+
+  <script>
+    const POLL_MS = 10000;
+    const NAME_KEY = "board_name";
+    const $ = (id) => document.getElementById(id);
+    const MAX_PHOTOS = 4; // 0 にすると写真機能を外せる (api/_board/core.js 側も合わせる)
+    const MAX_PHOTO_BYTES = 700 * 1024;
+    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], nodes: new Map(), layout: "" };
+
+    const storage = {
+      get() { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return this.value || ""; } },
+      set(v) { this.value = v; try { localStorage.setItem(NAME_KEY, v); } catch {} },
+    };
+
+    async function api(query, body) {
+      let res;
+      try {
+        res = await fetch("/api/board" + query, body && {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } catch {
+        throw new Error("通信できませんでした。接続を確認してください。");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || "交換日記に接続できませんでした。");
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    function showError(id, message) {
+      $(id).textContent = message || "";
+      $(id).hidden = !message;
+    }
+
+    function showLogin(message) {
+      state.session++;
+      clearTimeout(state.timer);
+      Object.assign(state, { entries: [], version: "", more: false, photos: [], layout: "" });
+      state.nodes.clear();
+      $("compose").reset();
+      renderPreviews();
+      $("list").replaceChildren();
+      $("board").hidden = true;
+      $("login").hidden = false;
+      $("name").value = storage.get();
+      showError("loginError", message);
+    }
+
+    function handleError(err) {
+      if (err.status === 401) showLogin("もう一度ログインしてください。");
+      else showError("boardError", err.message);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    const time = (at) => new Date(at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    function today() {
+      const d = new Date();
+      return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+    }
+
+    function metaLine(item, onDelete, question) {
+      const meta = el("div", "meta");
+      meta.append(el("b", "", item.name), el("time", "", time(item.at)));
+      if (item.name === storage.get()) meta.append(deleteButton(onDelete, question));
+      return meta;
+    }
+
+    function deleteButton(target, question) {
+      const button = el("button", "plain", "削除");
+      button.type = "button";
+      button.onclick = async () => {
+        if (!confirm(question)) return;
+        button.disabled = true;
+        try {
+          await api("", { action: "delete", ...target });
+          if (!target.commentId) state.entries = state.entries.filter((e) => e.id !== target.id);
+          else dropComment(target);
+          render();
+          await refresh();
+        } catch (err) {
+          button.disabled = false;
+          handleError(err);
+        }
+      };
+      return button;
+    }
+
+    // 「以前の日記」で読み込んだ分は定期更新の対象外なので、自分の操作は手元にも反映する
+    function dropComment({ id, commentId }) {
+      const entry = state.entries.find((e) => e.id === id);
+      if (entry) entry.comments = entry.comments.filter((c) => c.id !== commentId);
+    }
+
+    function createEntry(entry) {
+      const node = el("article", "entry");
+      node.append(metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。"));
+      if (entry.text) node.append(el("p", "body", entry.text));
+      if (entry.photos.length) {
+        const photos = el("div", "photos");
+        for (const id of entry.photos) {
+          const img = el("img");
+          img.loading = "lazy";
+          img.alt = entry.name + "の写真";
+          img.src = "/api/board?photo=" + id;
+          photos.append(img);
+        }
+        node.append(photos);
+      }
+      const comments = el("ul", "comments");
+      const reply = el("form", "reply");
+      const input = el("input");
+      input.maxLength = 500;
+      input.required = true;
+      input.placeholder = "コメントを書く";
+      input.setAttribute("aria-label", "コメント");
+      const send = el("button", "", "送る");
+      reply.append(input, send);
+      reply.onsubmit = async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text || send.disabled) return;
+        send.disabled = true;
+        try {
+          await api("", { action: "comment", id: entry.id, name: storage.get(), text });
+          input.value = "";
+          await refresh();
+          await reloadOlder(entry.id);
+        } catch (err) {
+          handleError(err);
+        } finally {
+          send.disabled = false;
+        }
+      };
+      node.append(comments, reply);
+      return { node, comments, signature: "" };
+    }
+
+    // 最新ページより古い日記にコメントしたときは、その日記を含むページを読み直す
+    async function reloadOlder(id) {
+      const index = state.entries.findIndex((e) => e.id === id);
+      if (index < state.latestCount) return;
+      const session = state.session;
+      const data = await api("?before=" + state.entries[index - 1].id);
+      if (session !== state.session) return;
+      const fresh = new Map(data.entries.map((e) => [e.id, e]));
+      state.entries = state.entries.map((e) => fresh.get(e.id) || e);
+      render();
+    }
+
+    // 書きかけのコメントを消さないよう、変わった部分だけ描き直す
+    function render() {
+      const items = [];
+      const nodes = new Map();
+      let lastDay = "";
+      for (const entry of state.entries) {
+        if (entry.date !== lastDay) {
+          const [y, m, d] = entry.date.split("-").map(Number);
+          items.push(el("h2", "day", new Date(y, m - 1, d).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric", weekday: "short" })));
+          lastDay = entry.date;
+        }
+        const view = state.nodes.get(entry.id) || createEntry(entry);
+        const signature = JSON.stringify(entry.comments);
+        if (view.signature !== signature) {
+          view.comments.replaceChildren(...entry.comments.map((c) => {
+            const li = el("li");
+            li.append(metaLine(c, { id: entry.id, commentId: c.id }, "このコメントを削除しますか？元には戻せません。"), el("p", "body", c.text));
+            return li;
+          }));
+          view.signature = signature;
+        }
+        view.comments.hidden = !entry.comments.length;
+        nodes.set(entry.id, view);
+        items.push(view.node);
+      }
+      state.nodes = nodes;
+      const layout = state.entries.map((e) => e.id).join();
+      if (layout !== state.layout) {
+        const focused = document.activeElement;
+        $("list").replaceChildren(...items);
+        if (focused && $("list").contains(focused)) focused.focus({ preventScroll: true });
+        state.layout = layout;
+      }
+      $("older").hidden = !state.more;
+      $("empty").hidden = state.entries.length > 0;
+    }
+
+    async function refresh() {
+      const session = state.session;
+      const data = await api("?v=" + encodeURIComponent(state.version));
+      if (session !== state.session) return;
+      showError("boardError", "");
+      if (data.unchanged) return;
+      const oldest = data.entries.at(-1)?.id;
+      const kept = data.more ? state.entries.filter((e) => e.id < oldest) : [];
+      state.more = kept.length ? state.more : data.more;
+      state.entries = [...data.entries, ...kept];
+      state.latestCount = data.entries.length;
+      state.version = data.version;
+      $("login").hidden = true;
+      $("board").hidden = false;
+      render();
+    }
+
+    function schedule() {
+      clearTimeout(state.timer);
+      const session = state.session;
+      state.timer = setTimeout(async () => {
+        if (!document.hidden) await refresh().catch(handleError);
+        if (session === state.session) schedule();
+      }, POLL_MS);
+    }
+
+    async function enter() {
+      await refresh();
+      if (!$("date").value) $("date").value = today();
+      schedule();
+    }
+
+    $("login").querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $("name").value.trim();
+      if (!name) return showError("loginError", "名前を入力してください。");
+      const button = e.target.querySelector("button");
+      button.disabled = true;
+      showError("loginError", "");
+      try {
+        await api("", { action: "login", password: $("password").value });
+        storage.set(name);
+        $("password").value = "";
+        await enter();
+      } catch (err) {
+        showError("loginError", err.message);
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    // 縮小してJPEGにし直す。撮影場所などの付加情報もここで消える。
+    async function shrink(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        for (let size = 1600; size >= 400; size *= 0.75) {
+          const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const data = canvas.toDataURL("image/jpeg", 0.82);
+          if ((data.length - data.indexOf(",")) * 0.75 <= MAX_PHOTO_BYTES) return data;
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      throw new Error("too large");
+    }
+
+    function renderPreviews() {
+      $("previews").replaceChildren(...state.photos.map((data, i) => {
+        const box = el("div");
+        const img = el("img");
+        img.src = data;
+        img.alt = "追加する写真";
+        const button = el("button", "plain", "外す");
+        button.type = "button";
+        button.onclick = () => { state.photos.splice(i, 1); renderPreviews(); };
+        box.append(img, button);
+        return box;
+      }));
+      $("photoLabel").hidden = state.photos.length >= MAX_PHOTOS;
+    }
+
+    $("photo").onchange = async (e) => {
+      const session = state.session;
+      const files = [...e.target.files];
+      e.target.value = "";
+      const submit = $("compose").querySelector(".primary");
+      submit.disabled = true;
+      showError("boardError", "");
+      for (const file of files) {
+        if (state.photos.length >= MAX_PHOTOS) {
+          showError("boardError", `写真は${MAX_PHOTOS}枚までです。`);
+          break;
+        }
+        try {
+          const data = await shrink(file);
+          if (session !== state.session) break;
+          state.photos.push(data);
+        } catch {
+          showError("boardError", `「${file.name}」を読み込めませんでした。別の形式の写真でお試しください。`);
+        }
+      }
+      submit.disabled = false;
+      renderPreviews();
+    };
+
+    $("compose").onsubmit = async (e) => {
+      e.preventDefault();
+      const text = $("text").value.trim();
+      const button = e.target.querySelector(".primary");
+      if (button.disabled) return;
+      if (!text && !state.photos.length) return showError("boardError", "文章か写真を入れてください。");
+      button.disabled = true;
+      try {
+        const photos = state.photos.map((data) => data.slice(data.indexOf(",") + 1));
+        await api("", { action: "post", name: storage.get(), date: $("date").value, text, photos });
+        $("text").value = "";
+        $("date").value = today();
+        state.photos = [];
+        renderPreviews();
+        await refresh();
+      } catch (err) {
+        handleError(err);
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    $("older").onclick = async () => {
+      const session = state.session;
+      $("older").disabled = true;
+      try {
+        const data = await api("?before=" + state.entries.at(-1).id);
+        if (session !== state.session) return;
+        state.entries = [...state.entries, ...data.entries];
+        state.more = data.more;
+        render();
+      } catch (err) {
+        handleError(err);
+      } finally {
+        $("older").disabled = false;
+      }
+    };
+
+    $("logout").onclick = async () => {
+      try {
+        await api("", { action: "logout" });
+        showLogin();
+      } catch (err) {
+        handleError(err);
+      }
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !$("board").hidden) refresh().catch(handleError);
+    });
+
+    enter().catch((err) => showLogin(err.status === 401 ? "" : err.message));
+  </script>
+</body>
+</html>

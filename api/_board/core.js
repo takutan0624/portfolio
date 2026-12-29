@@ -1,0 +1,240 @@
+// ふたりの交換日記: 認証・暗号化・リクエスト処理。
+// "_" で始まるフォルダなので Vercel はこのファイルを公開APIとして扱わない。
+import crypto from "node:crypto";
+import { isPasswordHash, verifyPassword } from "./password.js";
+
+const COOKIE = "board_session";
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_TEXT = 2000;
+const MAX_NAME = 20;
+const MAX_COMMENT = 500;
+const MAX_PHOTOS = 4; // 0 にすると写真の投稿を受け付けない (board.html 側の MAX_PHOTOS も合わせる)
+const MAX_PHOTO_BYTES = 700 * 1024; // Firestore の1件1MBの上限に収めるため
+const PAGE_SIZE = 20;
+const MIN_SECRET = 32;
+
+const hmac = (key, value) => crypto.createHmac("sha256", key).update(value).digest();
+
+function safeEqual(a, b) {
+  const key = crypto.randomBytes(32);
+  return crypto.timingSafeEqual(hmac(key, String(a)), hmac(key, String(b)));
+}
+
+// パスワードも鍵に含めるので、変更すると全端末がログアウトされる。
+function sessionKey({ passwordHash, secret }) {
+  return hmac(secret, `session:${passwordHash}`);
+}
+
+function createToken(cfg, now) {
+  const exp = String(now + SESSION_MS);
+  return `${exp}.${hmac(sessionKey(cfg), exp).toString("base64url")}`;
+}
+
+function isValidToken(cfg, token, now) {
+  const [exp, sig] = String(token || "").split(".");
+  if (!exp || !sig || !(Number(exp) > now)) return false;
+  return safeEqual(sig, hmac(sessionKey(cfg), exp).toString("base64url"));
+}
+
+function readCookie(req) {
+  const found = String(req.headers.cookie || "")
+    .split(";")
+    .map((v) => v.trim())
+    .find((v) => v.startsWith(`${COOKIE}=`));
+  return found ? found.slice(COOKIE.length + 1) : "";
+}
+
+function cookie(value, maxAgeMs) {
+  return `${COOKIE}=${value}; Path=/api/board; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.floor(maxAgeMs / 1000)}`;
+}
+
+function encrypt(secret, buffer) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", hmac(secret, "messages"), iv);
+  const body = Buffer.concat([cipher.update(buffer), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
+}
+
+function decrypt(secret, payload) {
+  const raw = Buffer.from(payload, "base64");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", hmac(secret, "messages"), raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(12, 28));
+  return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
+}
+
+const encryptJson = (secret, data) => encrypt(secret, Buffer.from(JSON.stringify(data), "utf8"));
+
+function decryptJson(secret, payload) {
+  try {
+    return JSON.parse(decrypt(secret, payload).toString("utf8"));
+  } catch {
+    return { name: "?", text: "(この内容は復号できませんでした)" };
+  }
+}
+
+function toEntry(secret, row) {
+  return {
+    id: row.id,
+    date: row.date,
+    at: row.at,
+    photos: row.photos || [],
+    ...decryptJson(secret, row.payload),
+    comments: (row.comments || [])
+      .map((c) => ({ id: c.id, at: c.at, ...decryptJson(secret, c.payload) }))
+      .sort((a, b) => a.at - b.at),
+  };
+}
+
+function isDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(value);
+}
+
+// 画面側でJPEGに変換してから送られてくる。JPEG以外は受け付けない。
+function parsePhoto(value) {
+  if (typeof value !== "string") return null;
+  const buffer = Buffer.from(value, "base64");
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  return isJpeg && buffer.length <= MAX_PHOTO_BYTES ? buffer : null;
+}
+
+const isId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+const newId = () => crypto.randomBytes(12).toString("hex");
+
+function clientKey(req, secret) {
+  const ip = String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
+  return hmac(secret, `ip:${ip}`).toString("hex").slice(0, 32);
+}
+
+function isSameOrigin(req) {
+  try {
+    return new URL(req.headers.origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+export function createHandler({ getStore, getConfig, now = Date.now }) {
+  return async function handler(req, res) {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    const fail = (status, error) => res.status(status).json({ error });
+
+    if (req.method !== "GET" && req.method !== "POST") return fail(405, "Method Not Allowed");
+
+    const cfg = getConfig();
+    if (!isPasswordHash(cfg.passwordHash) || cfg.secret.length < MIN_SECRET) {
+      return fail(503, "交換日記の初期設定がまだ終わっていません。");
+    }
+
+    try {
+      const authed = isValidToken(cfg, readCookie(req), now());
+
+      if (req.method === "GET") {
+        if (!authed) return fail(401, "ログインしてください。");
+        const store = await getStore();
+
+        if (req.query?.photo !== undefined) {
+          if (!isId(req.query.photo)) return fail(400, "Invalid id");
+          const payload = await store.getPhoto(req.query.photo);
+          if (!payload) return fail(404, "写真が見つかりません。");
+          const image = decrypt(cfg.secret, payload);
+          res.setHeader("Content-Type", "image/jpeg");
+          res.setHeader("Cache-Control", "private, max-age=3600");
+          return res.status(200).send(image);
+        }
+
+        const before = isId(req.query?.before) ? req.query.before : "";
+        const version = await store.getVersion();
+        if (!before && req.query?.v === String(version)) {
+          return res.status(200).json({ unchanged: true });
+        }
+        const rows = await store.list({ before, limit: PAGE_SIZE + 1 });
+        return res.status(200).json({
+          version: String(version),
+          entries: rows.slice(0, PAGE_SIZE).map((row) => toEntry(cfg.secret, row)),
+          more: rows.length > PAGE_SIZE,
+        });
+      }
+
+      if (!isSameOrigin(req)) return fail(403, "Origin not allowed");
+      if (!String(req.headers["content-type"] || "").includes("application/json")) {
+        return fail(415, "Unsupported Content-Type");
+      }
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+
+      if (body.action === "login") {
+        const store = await getStore();
+        const key = clientKey(req, cfg.secret);
+        // 照合前に回数を数えるので、同時に大量に試しても制限を超えられない。
+        if (!(await store.takeLoginAttempt(key, now()))) {
+          return fail(429, "試行回数が多すぎます。15分ほど待ってからもう一度お試しください。");
+        }
+        if (!(await verifyPassword(body.password, cfg.passwordHash))) {
+          return fail(401, "パスワードが違います。");
+        }
+        await store.clearLoginAttempts(key);
+        res.setHeader("Set-Cookie", cookie(createToken(cfg, now()), SESSION_MS));
+        return res.status(200).json({ ok: true });
+      }
+
+      if (body.action === "logout") {
+        res.setHeader("Set-Cookie", cookie("", 0));
+        return res.status(200).json({ ok: true });
+      }
+
+      if (!authed) return fail(401, "ログインしてください。");
+
+      if (body.action === "post" || body.action === "comment") {
+        const max = body.action === "post" ? MAX_TEXT : MAX_COMMENT;
+        const name = String(body.name || "").trim();
+        const text = String(body.text || "").trim();
+        if (!name || name.length > MAX_NAME) return fail(400, `名前は1〜${MAX_NAME}文字で入力してください。`);
+        if (text.length > max) return fail(400, `${max}文字以内で入力してください。`);
+        const at = now();
+        const payload = encryptJson(cfg.secret, { name, text });
+
+        if (body.action === "comment") {
+          if (!text) return fail(400, "コメントを入力してください。");
+          if (!isId(body.id)) return fail(400, "Invalid id");
+          const store = await getStore();
+          const added = await store.addComment(body.id, { id: newId(), at, payload });
+          return added ? res.status(200).json({ ok: true }) : fail(404, "この日記は削除されています。");
+        }
+
+        const date = String(body.date || "");
+        if (!isDate(date)) return fail(400, "日付を確認してください。");
+        const sent = Array.isArray(body.photos) ? body.photos : [];
+        if (sent.length > MAX_PHOTOS) return fail(400, `写真は${MAX_PHOTOS}枚までです。`);
+        const images = sent.map(parsePhoto);
+        if (images.includes(null)) return fail(400, "写真を読み込めませんでした。");
+        if (!text && !images.length) return fail(400, "文章か写真を入れてください。");
+        const photos = images.map((image) => ({ id: newId(), payload: encrypt(cfg.secret, image) }));
+        const store = await getStore();
+        // id の順番がそのまま「日付順、同じ日は書いた順」になる
+        await store.addEntry({
+          id: `${date}_${String(at).padStart(15, "0")}_${newId().slice(0, 8)}`,
+          entry: { date, at, payload, photos: photos.map((p) => p.id), comments: [] },
+          photos,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      if (body.action === "delete") {
+        if (!isId(body.id)) return fail(400, "Invalid id");
+        if (body.commentId !== undefined && !isId(body.commentId)) return fail(400, "Invalid id");
+        const store = await getStore();
+        if (body.commentId) await store.removeComment(body.id, body.commentId);
+        else await store.removeEntry(body.id);
+        return res.status(200).json({ ok: true });
+      }
+
+      return fail(400, "Unknown action");
+    } catch (e) {
+      console.error("board error:", e?.message);
+      return fail(500, "サーバーでエラーが起きました。少し待ってからもう一度お試しください。");
+    }
+  };
+}
