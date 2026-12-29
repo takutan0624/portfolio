@@ -6,6 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b0c0f">
   <title>オンライン糸電話</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&display=swap">
   <style>
     :root {
       color-scheme: dark;
@@ -23,6 +25,9 @@
       --env-dark: #c4ab7a;
       --env-inside: #a88f60;
       --seal: #a8322b;
+      --rule: rgba(120, 95, 60, .28);
+      --pen: "Klee One", "Klee", "Hiragino Mincho ProN", "Yu Mincho", serif;
+      --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .5' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .55 -.17'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -66,7 +71,12 @@
     header { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
     header h1 { font-size: 20px; margin: 0; }
     #compose { display: grid; gap: 12px; }
-    #compose textarea { min-height: 120px; resize: vertical; }
+    #compose textarea {
+      min-height: 168px; resize: vertical; padding: 4px 18px; border: 0; border-radius: 3px;
+      color: var(--ink); font: 17px/32px var(--pen);
+      background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px) 0 4px local, var(--grain), var(--paper);
+    }
+    #compose textarea::placeholder { color: #857a68; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
     #date { width: auto; }
     .file { position: relative; color: var(--cyan); font-size: 15px; padding: 8px 0; cursor: pointer; }
@@ -82,9 +92,20 @@
     .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .meta b { color: var(--text); font-size: 15px; }
     .meta .plain { font-size: 13px; padding: 4px; }
-    .letter { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 22px 20px; margin-top: 8px; }
+    .letter {
+      position: relative; margin-top: 12px; padding: 26px 22px 20px; border-radius: 2px; color: var(--ink);
+      background:
+        linear-gradient(transparent 32.6%, rgba(90, 65, 30, .16) 33.2%, rgba(255, 255, 255, .55) 33.5%, transparent 35%),
+        linear-gradient(transparent 65.6%, rgba(90, 65, 30, .16) 66.2%, rgba(255, 255, 255, .55) 66.5%, transparent 68%),
+        var(--grain), var(--paper);
+      box-shadow: 0 1px 1px rgba(0, 0, 0, .5), 0 14px 30px -10px rgba(0, 0, 0, .8), inset 0 0 40px rgba(150, 110, 50, .16);
+    }
     .letter:focus { outline: none; }
-    .letter .photos img { background: none; border-radius: 4px; }
+    .letter .body { font: 17px/32px var(--pen); background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
+    .letter .photos { padding: 4px; }
+    .letter .photos img { padding: 9px; background: #fffdf8; border-radius: 1px; box-shadow: 0 2px 7px rgba(60, 40, 10, .38); transform: rotate(-.8deg); }
+    .letter .photos img:nth-child(even) { transform: rotate(.9deg); }
+    .sign { margin: 14px 0 0; text-align: right; font: 600 17px/32px var(--pen); }
     .body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .body + .photos { margin-top: 14px; }
     .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; }
@@ -96,18 +117,37 @@
     .reply input { flex: 1; min-width: 0; }
     .reply button { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; white-space: nowrap; }
     #older { display: block; margin: 24px auto; }
-    /* 封筒: 奥から 内側 → 便せん → 手前のポケット → ふた → 封ろう */
-    .env { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; background: var(--env-inside); border-radius: 6px; }
-    .env i { position: absolute; display: block; }
-    .env .pocket { inset: 0; z-index: 2; border-radius: 6px; background: linear-gradient(var(--env), var(--env-dark)); clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%); }
-    .env .flap { inset: 0 0 auto; height: 62%; z-index: 3; transform-origin: top; background: linear-gradient(var(--env-dark), var(--env)); clip-path: polygon(0 0, 100% 0, 50% 100%); }
-    .env .seal { left: 50%; top: 62%; width: 15%; aspect-ratio: 1; z-index: 4; translate: -50% -60%; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #cf5a50, var(--seal) 60%); }
+    /* 封筒: 奥から 内側 → 便せん → 左右の折り返し → 下の折り返し → ふた → 封ろう。
+       影は clip-path で切れないよう、切り抜きは ::before 側に付ける */
+    .env { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: linear-gradient(rgba(50, 32, 8, .5), transparent 60%), var(--grain), var(--env-inside); box-shadow: 0 14px 26px -8px rgba(0, 0, 0, .75); }
+    .env i { position: absolute; display: block; font-style: normal; }
+    .env .pocket, .env .base { inset: 0; z-index: 2; filter: drop-shadow(0 -1px 2px rgba(50, 30, 5, .45)); }
+    .env .pocket::before, .env .base::before, .env .flap::before { content: ""; position: absolute; inset: 0; }
+    .env .pocket::before { border-radius: 4px; background: linear-gradient(90deg, rgba(255, 245, 215, .22), transparent 30% 70%, rgba(70, 45, 10, .2)), var(--grain), var(--env); clip-path: polygon(0 0, 51% 58%, 49% 58%, 100% 0, 100% 100%, 0 100%); }
+    .env .base::before { border-radius: 4px; background: linear-gradient(transparent 40%, rgba(80, 52, 12, .2)), var(--grain), var(--env); clip-path: polygon(0 100%, 47% 50%, 50% 48.5%, 53% 50%, 100% 100%); }
+    .env .flap { inset: 0 0 auto; height: 64%; z-index: 3; transform-origin: top; filter: drop-shadow(0 2px 3px rgba(50, 30, 5, .5)); }
+    .env .flap::before { background: linear-gradient(rgba(80, 52, 12, .22), rgba(255, 245, 215, .2) 12%, transparent), var(--grain), var(--env); clip-path: polygon(0 0, 100% 0, 53.5% 95%, 50% 100%, 46.5% 95%); }
+    .env .seal {
+      left: 50%; top: 61%; width: 17%; aspect-ratio: 1; z-index: 4; translate: -50% -55%; container-type: inline-size;
+      display: grid; place-items: center; border-radius: 47% 53% 50% 50% / 54% 48% 52% 46%;
+      background: radial-gradient(circle at 50% 50%, transparent 0 46%, rgba(70, 8, 5, .55) 49% 52%, transparent 56%), radial-gradient(circle at 34% 28%, #dd776b, #b83c33 38%, #872019 100%);
+      box-shadow: 0 2px 4px rgba(50, 15, 5, .6), inset 0 1px 2px rgba(255, 210, 195, .6), inset 0 -2px 4px rgba(70, 5, 0, .6);
+    }
+    .env .seal::before { content: "糸"; font: 600 46cqw/1 var(--pen); color: #8a241d; text-shadow: 0 1px 0 rgba(255, 190, 175, .5), 0 -1px 0 rgba(60, 5, 0, .6); }
     .sealed { display: block; width: 210px; max-width: 70%; margin-top: 10px; padding: 0; border: 0; background: none; text-align: left; transition: transform .2s; }
     .sealed:hover { transform: translateY(-3px); }
     .sealed span { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
     #stage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden; background: rgba(5, 6, 8, .88); }
-    #stage .env { width: min(300px, 74vw); margin-top: 24vh; }
-    #stage .note { left: 6%; right: 6%; top: 6%; height: 88%; z-index: 1; overflow: hidden; padding: 14px 16px; border-radius: 3px; background: var(--paper); color: var(--ink); font-style: normal; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #stage .env { width: min(300px, 74vw); margin-top: 22vh; }
+    /* 三つ折りの便せん: 中央の段に、上下の段が手前へ折り重なっている */
+    #stage .note { left: 6%; right: 6%; top: 24%; height: 62%; z-index: 1; perspective: 900px; }
+    #stage .fold { left: 0; right: 0; height: 100%; transform-style: preserve-3d; }
+    #stage .f0 { bottom: calc(100% - 1px); transform-origin: bottom; z-index: 3; }
+    #stage .f1 { top: 0; z-index: 1; }
+    #stage .f2 { top: calc(100% - 1px); transform-origin: top; z-index: 2; }
+    #stage .face { inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: linear-gradient(rgba(90, 65, 30, .13), transparent 14% 86%, rgba(90, 65, 30, .13)), var(--grain), var(--paper); }
+    #stage .back { transform: rotateX(180deg); }
+    #stage .ink { left: 18px; right: 18px; height: 300%; padding-top: 16px; color: var(--ink); font: 14px/26px var(--pen); white-space: pre-wrap; overflow-wrap: anywhere; }
     @media (prefers-reduced-motion: reduce) { .sealed { transition: none; } }
   </style>
 </head>
@@ -257,10 +297,26 @@
       if (entry) entry.comments = entry.comments.filter((c) => c.id !== commentId);
     }
 
+    // 同じ文面を3段に切り分けて、折り目で曲げられるようにする
+    function foldedNote(text) {
+      const note = el("i", "note");
+      for (let i = 0; i < 3; i++) {
+        const fold = el("i", "fold f" + i);
+        const face = el("i", "face");
+        const ink = el("i", "ink", text);
+        ink.style.top = -100 * i + "%";
+        face.append(ink);
+        fold.append(face, el("i", "face back"));
+        note.append(fold);
+      }
+      return note;
+    }
+
     function envelope(text) {
       const env = el("span", "env");
-      if (text !== undefined) env.append(el("i", "note", text));
-      env.append(el("i", "pocket"), el("i", "flap"), el("i", "seal"));
+      env.setAttribute("aria-hidden", "true");
+      if (text !== undefined) env.append(foldedNote(text));
+      env.append(el("i", "pocket"), el("i", "base"), el("i", "flap"), el("i", "seal"));
       return env;
     }
 
@@ -287,37 +343,58 @@
       } finally {
         stage.hidden = true;
         stage.replaceChildren();
+        stage.getAnimations().forEach((a) => a.cancel()); // 消した状態を次の動きに持ち越さない
       }
     }
 
     const CLOSED = "perspective(800px) rotateX(0deg)";
     const OPENED = "perspective(800px) rotateX(180deg)";
-    // ふたは開くと便せんの後ろ、閉じると一番手前に来る
-    const flapOpen = [{ transform: CLOSED, zIndex: 3 }, { transform: "perspective(800px) rotateX(90deg)", zIndex: 3, offset: .5 }, { transform: "perspective(800px) rotateX(91deg)", zIndex: 0, offset: .51 }, { transform: OPENED, zIndex: 0 }];
-    const flapClose = [...flapOpen].reverse().map((f) => ("offset" in f ? { ...f, offset: 1 - f.offset } : f));
-    const RAISED = "translateY(-88%)";
+    const SHADE = "drop-shadow(0 2px 3px rgba(50, 30, 5, .5)) brightness(1)";
+    const INSIDE = "drop-shadow(0 2px 3px rgba(50, 30, 5, .5)) brightness(.8)";
+    // ふたは開くと便せんの後ろ、閉じると一番手前に来る。裏側は少し暗い
+    const flapOpen = [
+      { transform: CLOSED, zIndex: 3, filter: SHADE },
+      { transform: "perspective(800px) rotateX(90deg)", zIndex: 3, filter: SHADE, offset: .5 },
+      { transform: "perspective(800px) rotateX(91deg)", zIndex: 0, filter: INSIDE, offset: .51 },
+      { transform: OPENED, zIndex: 0, filter: INSIDE },
+    ];
+    const reverse = (frames) => [...frames].reverse().map((f) => ("offset" in f ? { ...f, offset: 1 - f.offset } : f));
+    const OUT = "translateY(-140%)"; // 封筒から完全に出た位置
+    const topFold = [{ transform: "rotateX(-177deg)" }, { transform: "rotateX(0deg)" }];
+    const bottomFold = [{ transform: "rotateX(179deg)" }, { transform: "rotateX(0deg)" }];
+    const hold = (frame) => [frame, frame];
 
     const playOpen = (text) => play(text, [
-      (move) => move("", [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], 300),
-      (move) => move("seal", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(1.5)" }], 250, 100),
-      (move) => move("flap", flapOpen, 550),
-      (move) => move("note", [{ transform: "none" }, { transform: RAISED }], 650),
-      (move, stage) => Promise.all([
-        move("note", [{ transform: RAISED }, { transform: "translateY(-92%) scale(1.12)" }], 350, 150),
-        stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 150 }).finished,
+      (move) => Promise.all([
+        move("f0", hold(topFold[0]), 1),
+        move("f2", hold(bottomFold[0]), 1),
+        move("", [{ opacity: 0, transform: "translateY(20px) scale(.75)" }, { opacity: 1, transform: "none" }], 350),
       ]),
+      (move) => move("seal", [{ opacity: 1, transform: "none" }, { opacity: 1, transform: "rotate(-7deg) scale(1.06)", offset: .4 }, { opacity: 0, transform: "translateY(60%) rotate(16deg)" }], 420, 150),
+      (move) => move("flap", flapOpen, 600),
+      (move) => move("note", [{ transform: "none", zIndex: 1 }, { transform: OUT, zIndex: 1 }], 700),
+      (move) => Promise.all([
+        move("note", hold({ transform: OUT, zIndex: 5 }), 1),
+        move("f0", topFold, 500),
+        move("f2", bottomFold, 500, 280),
+      ]),
+      (move, stage) => stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 350, fill: "both" }).finished,
     ]);
 
     const playSeal = (text) => play(text, [
       (move) => Promise.all([
-        move("seal", [{ opacity: 0 }, { opacity: 0 }], 1),
-        move("flap", [{ transform: OPENED, zIndex: 0 }, { transform: OPENED, zIndex: 0 }], 1),
-        move("note", [{ opacity: 0, transform: "translateY(-105%)" }, { opacity: 1, transform: RAISED }], 350),
+        move("seal", hold({ opacity: 0 }), 1),
+        move("flap", hold(flapOpen.at(-1)), 1),
+        move("note", [{ opacity: 0, transform: OUT, zIndex: 5 }, { opacity: 1, transform: OUT, zIndex: 5 }], 300),
       ]),
-      (move) => move("note", [{ transform: RAISED }, { transform: "none" }], 700, 450),
-      (move) => move("flap", flapClose, 550),
-      (move) => move("seal", [{ opacity: 0, transform: "scale(2)" }, { opacity: 1, transform: "none" }], 250),
-      (move) => move("", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(60vh) scale(.5)" }], 500, 350),
+      (move) => Promise.all([
+        move("f2", reverse(bottomFold), 450, 450),
+        move("f0", reverse(topFold), 450, 750),
+      ]),
+      (move) => move("note", [{ transform: OUT, zIndex: 1 }, { transform: "none", zIndex: 1 }], 650),
+      (move) => move("flap", reverse(flapOpen), 550),
+      (move) => move("seal", [{ opacity: 0, transform: "scale(2.2)" }, { opacity: 1, transform: "scale(.94)", offset: .75 }, { opacity: 1, transform: "none" }], 300),
+      (move) => move("", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(60vh) rotate(4deg) scale(.5)" }], 500, 400),
     ]);
 
     function createEntry(entry) {
@@ -342,6 +419,7 @@
         }
         letter.append(photos);
       }
+      letter.append(el("p", "sign", entry.name));
       const show = (open) => {
         if (open) state.open.add(entry.id);
         else state.open.delete(entry.id);
