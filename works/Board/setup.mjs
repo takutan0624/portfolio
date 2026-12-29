@@ -38,11 +38,13 @@ function vercel(args, input = "") {
 // hidden: 打った文字の代わりに * を出す。readline の出力は捨てて、案内と * は自分で書く
 function ask(question, { hidden = false } = {}) {
   return new Promise((resolve) => {
-    const output = hidden ? new Writable({ write: (chunk, encoding, done) => done() }) : process.stdout;
+    const output = hidden ? new Writable({ write: (chunk, encoding, next) => next() }) : process.stdout;
     const rl = readline.createInterface({ input: process.stdin, output, terminal: true });
-    const paint = () => process.stdout.write(`\r\x1b[K${question}${"*".repeat(Math.min(rl.line.length, 40))}`);
+    let done = false;
+    const paint = () => done || process.stdout.write(`\r\x1b[K${question}${"*".repeat(Math.min(rl.line.length, 40))}`);
     rl.on("SIGINT", () => stop("中止しました。何も変更していません。"));
     rl.question(hidden ? "" : question, (answer) => {
+      done = true;
       process.stdin.off("keypress", paint);
       rl.close();
       if (hidden) process.stdout.write("\n");
