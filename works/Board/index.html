@@ -105,7 +105,9 @@
     /* どこまで読み進めていても、すぐロックできるように上に残す */
     header { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
     /* 開いた南京錠。押すと掛け金が落ちて閉まる */
-    #lock { flex: none; width: 56px; height: 56px; display: grid; place-items: center; padding: 0; margin: -6px -7px -6px 0; border: 0; border-radius: 12px; background: none; filter: drop-shadow(0 2px 3px rgba(40, 45, 50, .4)); }
+    #lock { flex: none; width: 56px; height: 62px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 0; margin: -8px -7px -8px 0; border: 0; border-radius: 12px; background: none; }
+    #lock svg { filter: drop-shadow(0 2px 3px rgba(40, 45, 50, .4)); }
+    #lock span { font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
     #lock .shackle { transform-origin: 34.5px 25px; transform: translateY(-3px) rotate(20deg); }
     #lock.shut .shackle { transform: none; transition: transform .13s cubic-bezier(.5, 0, .9, .5); }
     #lock.shut svg { animation: click .2s .13s ease-out; }
@@ -128,6 +130,7 @@
     #previews { display: flex; flex-wrap: wrap; gap: 10px; }
     #previews div { text-align: center; }
     #previews img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
+    #compose .primary { margin-left: auto; }
     .adders { display: flex; flex-wrap: wrap; gap: 0 20px; }
     .files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
     .files:empty { display: none; }
@@ -243,7 +246,7 @@
     }
     /* 横向きのスマホ: ログインは左右に分け、上の帯と扉のダイヤルを小さくする */
     @media (max-height: 520px) {
-      header { padding: calc(4px + env(safe-area-inset-top)) 0 4px; }
+      header { padding: calc(8px + env(safe-area-inset-top)) 0 8px; }
       #gate canvas { top: calc(50% - 125px); width: 200px; height: 200px; }
       #gate div:first-child canvas { left: calc(50vw - 100px); }
       #gate div:nth-child(2) canvas { right: calc(50vw - 100px); }
@@ -313,7 +316,7 @@
     <header>
       <h1>オンライン糸電話 <small id="side"></small></h1>
       <button id="lock" type="button" aria-label="画面をロックする" title="ロック">
-        <svg viewBox="0 0 48 56" width="42" height="49" aria-hidden="true">
+        <svg viewBox="0 0 48 56" width="36" height="42" aria-hidden="true">
           <defs>
             <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0d797"/><stop offset=".45" stop-color="#cfa650"/><stop offset="1" stop-color="#8b6521"/></linearGradient>
             <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7c848c"/><stop offset=".45" stop-color="#eef1f3"/><stop offset="1" stop-color="#6a7178"/></linearGradient>
@@ -323,6 +326,7 @@
           <path d="M8 29.5h32" stroke="#fff3cf" stroke-opacity=".7" stroke-width="1.4"/>
           <path d="M24 34.5a3.8 3.8 0 0 1 2 7l1.2 6h-6.4l1.2-6a3.8 3.8 0 0 1 2-7z" fill="#33250b"/>
         </svg>
+        <span>ロック</span>
       </button>
     </header>
     <form id="compose">
