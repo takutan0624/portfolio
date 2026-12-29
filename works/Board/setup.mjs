@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import readline from "node:readline";
 import { spawnSync } from "node:child_process";
 import { dirname } from "node:path";
+import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "./api/_board/password.js";
 
@@ -34,19 +35,23 @@ function vercel(args, input = "") {
   return { ok: result.status === 0, out: result.stdout || "" };
 }
 
+// hidden: 打った文字の代わりに * を出す。readline の出力は捨てて、案内と * は自分で書く
 function ask(question, { hidden = false } = {}) {
   return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (hidden) {
-      process.stdout.write(question);
-      rl._writeToOutput = () => {}; // 入力した文字を画面に出さない
-    }
+    const output = hidden ? new Writable({ write: (chunk, encoding, done) => done() }) : process.stdout;
+    const rl = readline.createInterface({ input: process.stdin, output, terminal: true });
+    const paint = () => process.stdout.write(`\r\x1b[K${question}${"*".repeat(Math.min(rl.line.length, 40))}`);
     rl.on("SIGINT", () => stop("中止しました。何も変更していません。"));
     rl.question(hidden ? "" : question, (answer) => {
+      process.stdin.off("keypress", paint);
       rl.close();
       if (hidden) process.stdout.write("\n");
       resolve(answer);
     });
+    if (hidden) {
+      paint();
+      process.stdin.on("keypress", paint);
+    }
   });
 }
 
@@ -65,14 +70,29 @@ function save(name, value) {
   if (!ok) stop(`${name} を登録できませんでした。もう一度実行してください。`);
 }
 
-async function askMember(id) {
+async function askName() {
+  for (;;) {
+    const name = (await ask("画面に出す名前: ")).trim();
+    if (name && name.length <= 20) return name;
+    console.log("→ 名前は1〜20文字で入力してください。");
+  }
+}
+
+async function askPassword(name, other) {
+  console.log(`${name}さんのパスワードを決めてください (${MIN_LENGTH}文字以上)。打った文字は * で表示されます。`);
+  for (;;) {
+    const password = await ask("パスワード: ", { hidden: true });
+    if (password.length < MIN_LENGTH) console.log(`→ ${password.length}文字でした。${MIN_LENGTH}文字以上で入力し直してください。`);
+    else if (password === other) console.log("→ 1人目と同じパスワードです。別のものを入力してください。");
+    else if ((await ask("確認のためもう一度: ", { hidden: true })) !== password) console.log("→ 2回の入力が一致しませんでした。最初から入力し直してください。");
+    else return password;
+  }
+}
+
+async function askMember(id, other) {
   console.log(`\n── ${id}人目 ──`);
-  const name = (await ask("画面に出す名前: ")).trim();
-  if (!name || name.length > 20) stop("名前は1〜20文字で入力してください。何も変更していません。");
-  const password = await ask(`${name}さんのパスワード (${MIN_LENGTH}文字以上、入力中は表示されません): `, { hidden: true });
-  if (password.length < MIN_LENGTH) stop(`${MIN_LENGTH}文字以上にしてください。何も変更していません。`);
-  if ((await ask("もう一度入力: ", { hidden: true })) !== password) stop("2回の入力が一致しませんでした。何も変更していません。");
-  return { id, name, password };
+  const name = await askName();
+  return { id, name, password: await askPassword(name, other) };
 }
 
 console.log("1/3 設定を確認しています…");
@@ -84,12 +104,12 @@ if (!has(KEY_NAME) && !key) stop("HP の Vercel プロジェクトから Firebas
 
 const members = [];
 if (has("BOARD_MEMBER_1") && has("BOARD_MEMBER_2")) {
-  const id = (await ask("\nどちらを変更しますか？ (1 = 1人目、2 = 2人目): ")).trim();
-  if (id !== "1" && id !== "2") stop("1 か 2 を入力してください。何も変更していません。");
+  let id = "";
+  while (id !== "1" && id !== "2") id = (await ask("\nどちらを変更しますか？ (1 = 1人目、2 = 2人目): ")).trim();
   members.push(await askMember(id));
 } else {
-  members.push(await askMember("1"), await askMember("2"));
-  if (members[0].password === members[1].password) stop("二人のパスワードは別々にしてください。何も変更していません。");
+  members.push(await askMember("1"));
+  members.push(await askMember("2", members[0].password));
 }
 
 console.log("\n2/3 設定を登録しています…");
