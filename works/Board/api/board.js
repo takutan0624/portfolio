@@ -1,7 +1,7 @@
 // オンライン糸電話 (ふたりの交換日記) API
 // HP本体とは別の Vercel プロジェクト (Root Directory: works/Board) として公開する。
 // 必要な環境変数 (Vercel):
-// (最初の2つは node setup.mjs で作る。値は Git に入れない)
+// (すべて node setup.mjs で登録する。値は Git に入れない)
 //   BOARD_PASSWORD_HASH  二人で使うパスワードをハッシュ化したもの
 //   BOARD_SECRET         暗号化用のランダムな文字列。変更すると過去の日記は読めなくなる
 //   FIREBASE_SERVICE_ACCOUNT_MENTAL  Mental partner と同じ Firebase を使う
