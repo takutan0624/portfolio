@@ -60,15 +60,16 @@
       padding: 10px 20px;
       white-space: nowrap;
     }
-    .plain { background: none; border: 0; color: var(--muted); padding: 8px; font-size: 14px; }
+    .plain { background: none; border: 0; color: var(--muted); padding: 8px; min-height: 44px; font-size: 14px; }
     .plain:hover { color: var(--text); }
     .error { color: var(--danger); font-size: 14px; margin: 0; }
 
     /* ログイン: 糸電話の秘密回線。背景と糸は canvas#line に描く */
-    #login { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 16px 24px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #eceef0, #cfd2d6 80%); font-family: var(--mincho); font-weight: 500; }
+    #login { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 16px max(24px, env(safe-area-inset-right)) 16px max(24px, env(safe-area-inset-left)); overflow: hidden; background: radial-gradient(circle at 50% 30%, #eceef0, #cfd2d6 80%); font-family: var(--mincho); font-weight: 500; }
     #line { position: absolute; inset: 0; width: 100%; height: 100%; }
     #login::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(60, 70, 80, .055) 2px 3px); }
     #login form { position: relative; z-index: 1; width: 100%; max-width: 360px; display: grid; gap: 16px; }
+    #login .title, #login .entrance { position: relative; display: grid; gap: 16px; align-content: center; min-width: 0; }
     #wire { height: 132px; touch-action: none; cursor: grab; }
     #login h1 { font-size: min(37px, 9.6vw); font-weight: 600; line-height: 1.4; letter-spacing: .07em; margin: 0 -.07em 0 0; text-align: center; white-space: nowrap; }
     /* 背景の暗号文字と重なっても読めるよう、地の色でふちどる */
@@ -93,10 +94,10 @@
     #gate div:nth-child(2) canvas { right: calc(50vw - 140px); }
     #gate p { position: absolute; left: 0; right: 0; top: calc(50% + 160px); margin: 0; text-align: center; font: 600 24px var(--mincho); letter-spacing: .08em; color: #22262b; }
 
-    #board { max-width: 680px; margin: 0 auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
+    #board { max-width: 680px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
     /* どこまで読み進めていても、すぐロックできるように上に残す */
     header { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
-    #lock { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--text); color: #fff; font-weight: 700; }
+    #lock { flex: none; white-space: nowrap; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--text); color: #fff; font-weight: 700; }
     header h1 { font-size: 20px; margin: 0; }
     #compose { display: grid; gap: 12px; }
     #compose textarea {
@@ -107,7 +108,7 @@
     #compose textarea::placeholder { color: #857a68; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
     #date { width: auto; }
-    .file { position: relative; color: var(--cyan); font-size: 15px; padding: 8px 0; cursor: pointer; }
+    .file { position: relative; color: var(--cyan); font-size: 15px; padding: 10px 0; cursor: pointer; }
     .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
     .file:focus-within { outline: 2px solid var(--cyan); outline-offset: 2px; }
     #previews { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -130,7 +131,8 @@
     .entry { margin-bottom: 36px; }
     .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .meta b { color: var(--text); font-size: 15px; }
-    .meta .plain { font-size: 13px; padding: 4px; }
+    /* 指で押しやすい高さにしつつ、行の見た目は広げない */
+    .meta .plain { font-size: 13px; padding: 0 8px; margin: -7px 0; }
     .letter {
       position: relative; margin-top: 12px; padding: 26px 22px 20px; border-radius: 2px; color: var(--ink);
       background:
@@ -155,7 +157,7 @@
     .edit { display: grid; gap: 10px; }
     .edit .error { margin: 0; }
     .edit .row { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-    .edit .row .plain { min-height: 44px; padding: 0 14px; }
+    .edit .row .plain { padding: 0 14px; }
     .edit input { width: 100%; }
     .letter .edit { margin-bottom: 14px; }
     .letter .edit textarea { width: 100%; padding: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; color: inherit; font: 17px/32px var(--pen); background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
@@ -209,6 +211,29 @@
     .env .seal.molten { background: radial-gradient(circle at 34% 28%, #f0958a, #c4463c 36%, #8f231c 100%); }
     .env .crumb { left: 50%; top: 58%; z-index: 6; background: #a8322b; clip-path: polygon(20% 0, 100% 30%, 70% 100%, 0 70%); }
     .env .stamper { left: 50%; top: 61%; width: 19%; aspect-ratio: 1; z-index: 7; translate: -50% -55%; opacity: 0; border-radius: 50%; background: radial-gradient(circle, #c79a45 0 34%, #7d5a1d 36% 40%, transparent 41%), conic-gradient(#f3dca0, #a67a2c, #f8e9bd, #8d6420, #e8c97f, #a67a2c, #f3dca0); box-shadow: 0 16px 18px -4px rgba(50, 35, 10, .5), inset 0 0 4px rgba(60, 40, 5, .7); }
+    /* タブレット */
+    @media (min-width: 700px) and (min-height: 700px) {
+      #login form { max-width: 440px; }
+      #login h1 { font-size: 46px; }
+      #board { max-width: 720px; }
+    }
+    /* 横向きのスマホ: ログインは左右に分け、上の帯と扉のダイヤルを小さくする */
+    @media (max-height: 520px) {
+      header { padding: calc(4px + env(safe-area-inset-top)) 0 4px; }
+      #gate canvas { top: calc(50% - 125px); width: 200px; height: 200px; }
+      #gate div:first-child canvas { left: calc(50vw - 100px); }
+      #gate div:nth-child(2) canvas { right: calc(50vw - 100px); }
+      #gate p { top: calc(50% + 88px); }
+    }
+    @media (max-height: 520px) and (min-width: 560px) {
+      header small { display: inline; margin-left: 8px; }
+      #login form { max-width: 780px; grid-template-columns: 1fr 1fr; gap: 48px; }
+      #login h1 { font-size: min(37px, 4.4vw); }
+      #login .entrance { gap: 10px; }
+    }
+    /* キーボードが出て縦が足りないとき */
+    .cramped header { position: static; }
+    .cramped #compose textarea { min-height: 72px; }
     @media (prefers-reduced-motion: reduce) { .sealed { transition: none; } }
   </style>
 </head>
@@ -216,10 +241,13 @@
   <main id="login" hidden>
     <canvas id="line" aria-hidden="true"></canvas>
     <form>
-      <span id="stamp" aria-hidden="true">極秘</span>
-      <div id="wire"></div>
-      <h1 aria-label="オンライン糸電話">オンライン糸電話</h1>
-      <p id="lead">二人だけの秘密回線です。</p>
+      <div class="title">
+        <span id="stamp" aria-hidden="true">極秘</span>
+        <div id="wire"></div>
+        <h1 aria-label="オンライン糸電話">オンライン糸電話</h1>
+        <p id="lead">二人だけの秘密回線です。</p>
+      </div>
+      <div class="entrance">
       <label>合言葉（パスワード）
         <input id="password" type="password" autocomplete="current-password" required>
       </label>
@@ -227,6 +255,7 @@
       <p class="error" id="loginError" role="alert" hidden></p>
       <button class="primary">回線をつなぐ</button>
       <p id="log" aria-hidden="true"></p>
+      </div>
     </form>
   </main>
 
@@ -736,6 +765,30 @@
       };
     })();
 
+    // キーボードで画面が狭くなったら、入力欄とその送信ボタンが両方見える位置まで送る
+    const seen = window.visualViewport;
+    function clearKeyboard() {
+      if (seen && seen.scale > 1.05) return; // 指で拡大しているときは動かさない
+      const field = document.activeElement;
+      const typing = field?.matches("textarea, input:not([type=file], [type=date])");
+      const height = seen ? seen.height : innerHeight;
+      document.documentElement.classList.toggle("cramped", Boolean(typing) && height < 340);
+      // iPhoneではキーボードがページに重なるので、その分だけ下に余白を足して送れるようにする
+      document.body.style.paddingBottom = typing ? Math.max(0, innerHeight - height) + "px" : "";
+      if (!typing) return;
+      const button = field.form.querySelector(".primary:not([hidden]), button:not([type=button], [hidden])") || field;
+      const header = document.querySelector("header");
+      const top = (seen ? seen.offsetTop : 0) + (field.closest("#board") && height >= 340 ? header.offsetHeight : 0) + 8;
+      const bottom = (seen ? seen.offsetTop : 0) + height - 8;
+      const box = field.getBoundingClientRect(), end = Math.max(box.bottom, button.getBoundingClientRect().bottom);
+      if (box.height > bottom - top) return; // 長い文章は、ブラウザがカーソルの位置に合わせる
+      if (box.top < top) scrollBy({ top: box.top - top, behavior: "instant" });
+      else if (end > bottom) scrollBy({ top: Math.min(end - bottom, box.top - top), behavior: "instant" });
+    }
+    (seen || window).addEventListener("resize", clearKeyboard);
+    document.addEventListener("focusin", () => requestAnimationFrame(clearKeyboard));
+    document.addEventListener("focusout", () => setTimeout(clearKeyboard));
+
     // 書きかけは、このタブを開いている間だけ覚えておき、同じ人が入り直したら戻す
     function keepDraft() {
       if ($("board").hidden) return;
@@ -985,7 +1038,7 @@
     async function play({ text, mine, length, draw }) {
       if (calm()) return;
       const stage = $("stage");
-      const width = Math.min(300, innerWidth * .74), height = width / 1.5, fold = Math.round(height * .6);
+      const width = Math.min(Math.min(innerWidth, innerHeight) < 700 ? 300 : 380, innerWidth * .74, innerHeight * .57), height = width / 1.5, fold = Math.round(height * .6);
       const desk = el("div", "desk");
       const env = envelope();
       const veil = el("div", "veil");
