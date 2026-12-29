@@ -239,7 +239,29 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         const entry = await store.getEntry(body.id);
         if (!entry) return fail(404, "この手紙は削除されています。");
         // 自分の手紙を読み返しても開封にはならない。最初の1回だけ記録する
-        if (!isAuthor(entry) && !entry.openedAt) await store.markOpened(body.id, now());
+        const row = isAuthor(entry) ? entry : await store.markOpened(body.id, now());
+        if (!row) return fail(404, "この手紙は削除されています。");
+        return res.status(200).json({ ok: true, entry: toEntry(cfg, me, row) });
+      }
+
+      // 手紙は相手が開封する前だけ、コメントはいつでも、書いた本人が直せる
+      if (body.action === "edit") {
+        const isComment = body.commentId !== undefined;
+        if (!isId(body.id) || (isComment && !isId(body.commentId))) return fail(400, "Invalid id");
+        const max = isComment ? MAX_COMMENT : MAX_TEXT;
+        const text = String(body.text || "").trim();
+        if (text.length > max) return fail(400, `${max}文字以内で入力してください。`);
+        const store = await getStore();
+        const entry = await store.getEntry(body.id);
+        const target = isComment ? entry?.comments?.find((c) => c.id === body.commentId) : entry;
+        if (!target) return fail(404, "すでに削除されています。");
+        if (!isAuthor(target)) return fail(403, "自分が書いたものだけ直せます。");
+        if (!text && isComment) return fail(400, "コメントを入力してください。");
+        if (!text && !entry.photos?.length) return fail(400, "文章か写真を入れてください。");
+        const payload = encryptJson(cfg.secret, { by: me.id, text });
+        const result = isComment ? await store.editComment(body.id, body.commentId, payload) : await store.editEntry(body.id, payload);
+        if (result === "missing") return fail(404, "すでに削除されています。");
+        if (result === "opened") return fail(409, `${cfg.members.find((m) => m !== me).name}さんが開封したので、もう直せません。`);
         return res.status(200).json({ ok: true });
       }
 

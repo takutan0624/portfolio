@@ -152,6 +152,14 @@
     .comments { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
     .comments li { background: var(--surface); border-radius: 12px; padding: 8px 14px; }
     .comments .body { font-size: 15px; margin: 0; }
+    .edit { display: grid; gap: 10px; }
+    .edit .error { margin: 0; }
+    .edit .row { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+    .edit .row .plain { min-height: 44px; padding: 0 14px; }
+    .edit input { width: 100%; }
+    .letter .edit { margin-bottom: 14px; }
+    .letter .edit textarea { width: 100%; padding: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; color: inherit; font: 17px/32px var(--pen); background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
+    .letter .edit textarea:focus { outline: 2px dashed rgba(106, 77, 23, .55); outline-offset: 6px; }
     .reply { display: flex; gap: 8px; margin-top: 10px; }
     .reply input { flex: 1; min-width: 0; }
     .reply button { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; white-space: nowrap; }
@@ -732,8 +740,13 @@
     function keepDraft() {
       if ($("board").hidden) return;
       const comments = new Map([...state.nodes].map(([id, view]) => [id, view.input.value]).filter(([, text]) => text));
-      const draft = { me: state.me, date: $("date").value, text: $("text").value, photos: state.photos, comments };
-      state.draft = draft.text || draft.photos.length || comments.size ? draft : null;
+      const edits = [];
+      for (const [id, view] of state.nodes) {
+        if (view.draft() !== undefined) edits.push({ id, text: view.draft() });
+        for (const [commentId, item] of view.items) if (item.draft() !== undefined) edits.push({ id, commentId, text: item.draft() });
+      }
+      const draft = { me: state.me, date: $("date").value, text: $("text").value, photos: state.photos, comments, edits };
+      state.draft = draft.text || draft.photos.length || comments.size || edits.length ? draft : null;
     }
 
     function restoreDraft() {
@@ -745,6 +758,12 @@
       state.photos = draft.photos;
       renderPreviews();
       for (const [id, text] of draft.comments) if (state.nodes.has(id)) state.nodes.get(id).input.value = text;
+      for (const { id, commentId, text } of draft.edits) {
+        const view = state.nodes.get(id);
+        const entry = state.entries.find((e) => e.id === id);
+        if (commentId) view?.items.get(commentId)?.start(text);
+        else if (entry && !entry.openedAt) view.startEdit(text);
+      }
     }
 
     function showLogin(message) {
@@ -782,11 +801,90 @@
       return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
     }
 
-    function metaLine(item, onDelete, question) {
+    function metaLine(item, onDelete, question, onEdit) {
       const meta = el("div", "meta");
       meta.append(el("b", "", item.name), el("time", "", time(item.at)));
-      if (item.mine) meta.append(deleteButton(onDelete, question));
+      if (item.mine) {
+        const edit = el("button", "plain", "修正");
+        edit.type = "button";
+        edit.onclick = () => onEdit();
+        meta.append(edit, deleteButton(onDelete, question));
+      }
       return meta;
+    }
+
+    // 手紙とコメントを直す欄。save が失敗したら、書いた文字を残したまま理由を出す
+    function editForm(tag, text, label, max, save, close) {
+      const form = el("form", "edit");
+      const field = el(tag);
+      field.value = text;
+      field.maxLength = max;
+      field.setAttribute("aria-label", label);
+      const error = el("p", "error");
+      error.setAttribute("role", "alert");
+      error.hidden = true;
+      const done = el("button", "primary", label);
+      const cancel = el("button", "plain", "やめる");
+      cancel.type = "button";
+      cancel.onclick = close;
+      const row = el("div", "row");
+      row.append(cancel, done);
+      form.append(field, error, row);
+      const fail = (message, final) => {
+        error.textContent = message;
+        error.hidden = false;
+        if (final) done.hidden = true;
+      };
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (done.disabled || done.hidden) return;
+        done.disabled = true;
+        error.hidden = true;
+        try {
+          await save(field.value.trim());
+        } catch (err) {
+          if (err.status === 401) handleError(err);
+          else fail(err.message, err.status === 409 || err.status === 404);
+        } finally {
+          done.disabled = false;
+        }
+      };
+      return { form, field, fail };
+    }
+
+    function commentItem(entry, comment) {
+      const li = el("li");
+      const body = el("p", "body");
+      let editing = null;
+      const close = () => {
+        editing?.form.remove();
+        editing = null;
+        body.hidden = false;
+        if (edit) edit.hidden = false;
+      };
+      const start = (text = body.textContent) => {
+        if (editing) return;
+        editing = editForm("input", text, "直す", 500, async (next) => {
+          if (!next) throw new Error("コメントを入力してください。");
+          if (next !== body.textContent) {
+            const session = state.session;
+            await api("", { action: "edit", id: entry.id, commentId: comment.id, text: next });
+            if (session !== state.session) return;
+            body.textContent = next;
+            const saved = state.entries.find((e) => e.id === entry.id)?.comments.find((c) => c.id === comment.id);
+            if (saved) saved.text = next;
+          }
+          close();
+          refresh().catch(handleError);
+        }, close);
+        body.hidden = edit.hidden = true;
+        li.append(editing.form);
+        editing.field.focus();
+      };
+      const meta = metaLine(comment, { id: entry.id, commentId: comment.id }, "このコメントを削除しますか？元には戻せません。", start);
+      const edit = comment.mine ? meta.querySelector("button") : null;
+      li.append(meta, body);
+      return { li, start, draft: () => editing?.field.value, update: (c) => { body.textContent = c.text; } };
     }
 
     function deleteButton(target, question) {
@@ -1056,8 +1154,8 @@
 
     function createEntry(entry) {
       const node = el("article", entry.mine ? "entry mine" : "entry");
-      const meta = metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。");
-      const remove = meta.querySelector("button");
+      const meta = metaLine(entry, { id: entry.id }, "この日記を写真とコメントごと削除しますか？元には戻せません。", () => startEdit());
+      const [edit, remove] = meta.querySelectorAll("button");
       const sealed = el("button", "sealed");
       const label = el("span");
       sealed.type = "button";
@@ -1066,7 +1164,8 @@
       const opened = el("div", "opened");
       const letter = el("div", "letter");
       letter.tabIndex = -1;
-      if (entry.text) letter.append(el("p", "body", entry.text));
+      const body = el("p", "body");
+      letter.append(body);
       if (entry.photos.length) {
         const photos = el("div", "photos");
         for (const id of entry.photos) {
@@ -1085,23 +1184,74 @@
         opened.hidden = !open;
         if (remove) remove.hidden = !open;
       };
-      sealed.onclick = async () => {
-        // 写真は手紙を開けたときに初めて読み込む
-        letter.querySelectorAll("img:not([src])").forEach((img) => { img.src = "/api/board?photo=" + img.dataset.id; });
-        sealed.disabled = true;
-        await playOpen(state.entries.find((e) => e.id === entry.id) || entry, env);
-        sealed.disabled = false;
+      // 写真は手紙を開けたときに初めて読み込む
+      const loadPhotos = () => letter.querySelectorAll("img:not([src])").forEach((img) => { img.src = "/api/board?photo=" + img.dataset.id; });
+      const latest = () => state.entries.find((e) => e.id === entry.id) || entry;
+      let editing = null;
+      const update = (now) => {
+        body.textContent = now.text;
+        body.hidden = Boolean(editing) || !now.text;
+        if (edit) edit.hidden = Boolean(editing || now.openedAt);
+        if (editing && now.openedAt) editing.fail(`${state.partner}さんが開封したので、もう直せません。`, true);
+      };
+      const stopEdit = () => {
+        editing?.form.remove();
+        editing = null;
+        close.hidden = false;
+        update(latest());
+      };
+      const startEdit = (text = latest().text) => {
+        if (editing) return;
+        const fit = () => { editing.field.style.height = "auto"; editing.field.style.height = editing.field.scrollHeight + "px"; };
+        editing = editForm("textarea", text, "直して封をする", 2000, async (next) => {
+          const current = latest();
+          if (!next && !entry.photos.length) throw new Error("文章か写真を入れてください。");
+          if (next === current.text) return stopEdit();
+          const session = state.session;
+          await api("", { action: "edit", id: entry.id, text: next });
+          if (session !== state.session) return;
+          current.text = next;
+          stopEdit();
+          show(false);
+          await Promise.all([playSeal(next, () => env), refresh().catch(handleError)]);
+        }, stopEdit);
+        letter.prepend(editing.form);
+        close.hidden = true;
+        loadPhotos();
         show(true);
-        inkIn(letter);
-        letter.focus({ preventScroll: true });
-        const current = state.entries.find((e) => e.id === entry.id);
-        if (entry.mine || !current || current.openedAt) return;
+        update(latest());
+        editing.field.oninput = fit;
+        fit();
+        editing.field.focus();
+      };
+      sealed.onclick = async () => {
+        const session = state.session;
+        const current = latest();
+        const first = !entry.mine && !current.openedAt;
+        sealed.disabled = true;
         try {
-          await api("", { action: "open", id: entry.id });
+          let seen = current;
+          if (first) {
+            // 先に開封を記録し、その時点の本文を受け取る。直される前の文面を見せないため
+            const { entry: fresh } = await api("", { action: "open", id: entry.id });
+            if (session !== state.session) return;
+            current.text = fresh.text;
+            seen = { ...fresh, openedAt: null };
+          }
+          loadPhotos();
+          await playOpen(seen, env);
+          if (session !== state.session) return;
+          update(latest());
+          show(true);
+          inkIn(letter);
+          letter.focus({ preventScroll: true });
+          if (!first) return;
           await refresh();
           await reloadOlder(entry.id);
         } catch (err) {
           handleError(err);
+        } finally {
+          sealed.disabled = false;
         }
       };
       const close = el("button", "plain", "封筒に戻す");
@@ -1135,7 +1285,7 @@
       };
       opened.append(letter, comments, reply, close);
       node.append(meta, sealed, opened);
-      return { node, comments, label, env, input, signature: null };
+      return { node, comments, items: new Map(), label, env, input, update, startEdit, draft: () => editing?.field.value, signature: null };
     }
 
     // 最新ページより古い日記にコメントしたときは、その日記を含むページを読み直す
@@ -1173,13 +1323,21 @@
           lastDay = entry.date;
         }
         const view = state.nodes.get(entry.id) || createEntry(entry);
-        const signature = JSON.stringify([entry.openedAt, entry.comments]);
+        const signature = JSON.stringify([entry.text, entry.openedAt, entry.comments]);
         if (view.signature !== signature) {
-          view.comments.replaceChildren(...entry.comments.map((c) => {
-            const li = el("li");
-            li.append(metaLine(c, { id: entry.id, commentId: c.id }, "このコメントを削除しますか？元には戻せません。"), el("p", "body", c.text));
-            return li;
+          view.update(entry);
+          // 直している途中のコメント欄を消さないよう、行は使い回す
+          view.items = new Map(entry.comments.map((c) => {
+            const item = view.items.get(c.id) || commentItem(entry, c);
+            item.update(c);
+            return [c.id, item];
           }));
+          const rows = [...view.items.values()].map((item) => item.li);
+          const focused = document.activeElement;
+          if (rows.length !== view.comments.children.length || rows.some((li, i) => li !== view.comments.children[i])) {
+            view.comments.replaceChildren(...rows);
+            if (view.comments.contains(focused)) focused.focus({ preventScroll: true });
+          }
           view.signature = signature;
           showStatus(view, entry);
         }

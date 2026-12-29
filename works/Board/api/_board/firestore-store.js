@@ -25,12 +25,37 @@ export function createFirestoreStore(db, FieldValue) {
       const snap = await entries.doc(id).get();
       return snap.exists ? { id, ...snap.data() } : null;
     },
+    // 開封の記録と本文の読み取りを一度に行い、直している途中の手紙とすれ違わないようにする
     async markOpened(id, at) {
-      await db.runTransaction(async (tx) => {
+      return db.runTransaction(async (tx) => {
         const snap = await tx.get(entries.doc(id));
-        if (!snap.exists || snap.data().openedAt) return;
+        if (!snap.exists) return null;
+        const row = { id, ...snap.data() };
+        if (row.openedAt) return row;
         tx.update(entries.doc(id), { openedAt: at });
         bump(tx);
+        return { ...row, openedAt: at };
+      });
+    },
+    // 書き込む瞬間に未開封かを確かめる。相手が先に開封していたら書き換えない
+    async editEntry(id, payload) {
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(entries.doc(id));
+        if (!snap.exists) return "missing";
+        if (snap.data().openedAt) return "opened";
+        tx.update(entries.doc(id), { payload });
+        bump(tx);
+        return "ok";
+      });
+    },
+    async editComment(id, commentId, payload) {
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(entries.doc(id));
+        const comments = (snap.exists && snap.data().comments) || [];
+        if (!comments.some((c) => c.id === commentId)) return "missing";
+        tx.update(entries.doc(id), { comments: comments.map((c) => (c.id === commentId ? { ...c, payload } : c)) });
+        bump(tx);
+        return "ok";
       });
     },
     async getPhoto(id) {
