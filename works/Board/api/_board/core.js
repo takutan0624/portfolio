@@ -1,10 +1,12 @@
 // オンライン糸電話 (ふたりの交換日記): 認証・暗号化・リクエスト処理。
 // "_" で始まるフォルダなので Vercel はこのファイルを公開APIとして扱わない。
+import { historyText } from "./history.js";
 import crypto from "node:crypto";
 import { isPasswordHash, verifyPassword } from "./password.js";
 
 const COOKIE = "board_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const EXPORT_MEMBER = "1"; // 全履歴を書き出せる人 (setup.mjs で1人目に登録した人)
 const MAX_TEXT = 2000;
 const MAX_COMMENT = 500;
 const MAX_PHOTOS = 4; // 0 にすると写真の投稿を受け付けない (index.html 側の MAX_PHOTOS も合わせる)
@@ -98,11 +100,8 @@ function toEntry(cfg, me, row) {
   };
 }
 
-function isDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(value);
-}
+// 手紙の日付は、出した瞬間の日本時間で決める。画面から送られた日付は使わない
+const dateInJapan = (at) => new Date(at + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // 画面側でJPEGに変換してから送られてくる。JPEG以外は受け付けない。
 function parsePhoto(value) {
@@ -181,6 +180,22 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
           }
         }
 
+        if (req.query?.export !== undefined) {
+          if (me.id !== EXPORT_MEMBER) return fail(403, "書き出しはできません。");
+          const rows = [];
+          for (let page; !page || page.length === 100; ) {
+            page = await store.list({ before: rows.at(-1)?.id || "", limit: 100 });
+            rows.push(...page);
+          }
+          const partner = cfg.members.find((m) => m !== me).name;
+          const text = Buffer.from("\ufeff" + historyText(rows.map((row) => toEntry(cfg, me, row)), { partner, at: now() }), "utf8");
+          res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          res.setHeader("Content-Disposition", 'attachment; filename="history.txt"');
+          res.status(200);
+          for (let i = 0; i < text.length; i += 1024 * 1024) res.write(text.subarray(i, i + 1024 * 1024));
+          return res.end();
+        }
+
         const before = isId(req.query?.before) ? req.query.before : "";
         const version = await store.getVersion();
         if (!before && req.query?.v === String(version)) {
@@ -190,6 +205,7 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
         return res.status(200).json({
           version: String(version),
           me: me.name,
+          canExport: me.id === EXPORT_MEMBER,
           partner: cfg.members.find((m) => m !== me).name,
           entries: rows.slice(0, PAGE_SIZE).map((row) => toEntry(cfg, me, row)),
           more: rows.length > PAGE_SIZE,
@@ -262,8 +278,7 @@ export function createHandler({ getStore, getConfig, now = Date.now }) {
           return added ? res.status(200).json({ ok: true }) : fail(404, "この日記は削除されています。");
         }
 
-        const date = String(body.date || "");
-        if (!isDate(date)) return fail(400, "日付を確認してください。");
+        const date = dateInJapan(at);
         const sent = Array.isArray(body.photos) ? body.photos : [];
         if (sent.length > MAX_PHOTOS) return fail(400, `写真は${MAX_PHOTOS}枚までです。`);
         const images = sent.map(parsePhoto);

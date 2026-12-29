@@ -7,7 +7,8 @@
   <meta name="theme-color" content="#dcdee1">
   <title>オンライン糸電話</title>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600;700&family=Klee+One:wght@400;600&display=swap">
+  <!-- 書体の読み込みを待たずに画面を出し、届いたら切り替える -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600;700&family=Klee+One:wght@400;600&display=swap" media="print" onload="this.media='all'">
   <style>
     :root {
       color-scheme: light;
@@ -97,7 +98,14 @@
     #board { max-width: 680px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
     /* どこまで読み進めていても、すぐロックできるように上に残す */
     header { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; }
-    #lock { flex: none; white-space: nowrap; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--text); color: #fff; font-weight: 700; }
+    /* 開いた南京錠。押すと掛け金が落ちて閉まる */
+    #lock { flex: none; width: 56px; height: 56px; display: grid; place-items: center; padding: 0; margin: -6px -7px -6px 0; border: 0; border-radius: 12px; background: none; filter: drop-shadow(0 2px 3px rgba(40, 45, 50, .4)); }
+    #lock .shackle { transform-origin: 34.5px 25px; transform: translateY(-3px) rotate(20deg); }
+    #lock.shut .shackle { transform: none; transition: transform .13s cubic-bezier(.5, 0, .9, .5); }
+    #lock.shut svg { animation: click .2s .13s ease-out; }
+    @keyframes click { 0% { transform: translateY(3px); } 55% { transform: translateY(-1px); } 100% { transform: none; } }
+    /* 掛け金が閉まるまでの一瞬も、手紙は見せない */
+    #board.locking > :not(header) { visibility: hidden; }
     header h1 { font-size: 20px; margin: 0; }
     #compose { display: grid; gap: 12px; }
     #compose textarea {
@@ -107,7 +115,7 @@
     }
     #compose textarea::placeholder { color: #857a68; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-    #date { width: auto; }
+    #date { margin: 0; font-size: 17px; font-weight: 700; color: var(--heading); }
     .file { position: relative; color: var(--cyan); font-size: 15px; padding: 10px 0; cursor: pointer; }
     .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
     .file:focus-within { outline: 2px solid var(--cyan); outline-offset: 2px; }
@@ -175,6 +183,7 @@
     .reply input { flex: 1; min-width: 0; }
     .reply button { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; white-space: nowrap; }
     #older { display: block; margin: 24px auto; }
+    #export { display: block; margin: 48px auto 0; text-decoration: underline; text-underline-offset: 4px; }
     /* 封筒: 奥から 内側 → 便せん → 左右の折り返し → 下の折り返し → ふた → 封ろう。
        影は clip-path で切れないよう、切り抜きは ::before 側に付ける */
     .env { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: linear-gradient(rgba(50, 32, 8, .5), transparent 60%), var(--grain), var(--env-inside); box-shadow: 0 1px 2px rgba(50, 45, 35, .4), 0 12px 20px -8px rgba(50, 45, 35, .5); }
@@ -271,12 +280,21 @@
   <main id="board" hidden>
     <header>
       <h1>オンライン糸電話 <small id="side"></small></h1>
-      <button id="lock" type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor"/></svg>ロック</button>
+      <button id="lock" type="button" aria-label="画面をロックする" title="ロック">
+        <svg viewBox="0 0 48 56" width="42" height="49" aria-hidden="true">
+          <defs>
+            <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0d797"/><stop offset=".45" stop-color="#cfa650"/><stop offset="1" stop-color="#8b6521"/></linearGradient>
+            <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7c848c"/><stop offset=".45" stop-color="#eef1f3"/><stop offset="1" stop-color="#6a7178"/></linearGradient>
+          </defs>
+          <path class="shackle" d="M13.5 32V17.5a10.5 10.5 0 0 1 21 0V32" fill="none" stroke="url(#steel)" stroke-width="5.5"/>
+          <rect x="5" y="25" width="38" height="28" rx="5" fill="url(#brass)" stroke="#70501a"/>
+          <path d="M8 29.5h32" stroke="#fff3cf" stroke-opacity=".7" stroke-width="1.4"/>
+          <path d="M24 34.5a3.8 3.8 0 0 1 2 7l1.2 6h-6.4l1.2-6a3.8 3.8 0 0 1 2-7z" fill="#33250b"/>
+        </svg>
+      </button>
     </header>
     <form id="compose">
-      <div class="row">
-        <input id="date" type="date" aria-label="日付" required>
-      </div>
+      <p id="date"></p>
       <textarea id="text" maxlength="2000" aria-label="日記" placeholder="今日はどんな日でしたか？"></textarea>
       <div id="previews"></div>
       <ul class="files" id="files"></ul>
@@ -297,6 +315,7 @@
     <p id="empty" hidden>まだ日記はありません。最初の一日を書いてみましょう。</p>
     <div id="list"></div>
     <button class="plain" id="older" hidden>以前の日記を見る</button>
+    <button class="plain" id="export" type="button" hidden>全履歴をテキストで書き出す</button>
   </main>
 
   <div id="gate" aria-hidden="true" hidden><div><canvas></canvas></div><div><canvas></canvas></div><p>照合完了</p></div>
@@ -310,7 +329,7 @@
     const MAX_FILES = 3; // PDF。0 にすると外せる (api/_board/core.js 側も合わせる)
     const MAX_FILE_BYTES = 10 * 1024 * 1024;
     const FILE_PART_BYTES = 700 * 1024;
-    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], files: [], nodes: new Map(), open: new Set(), layout: "", draft: null };
+    const state = { entries: [], version: "", more: false, timer: 0, session: 0, photos: [], files: [], nodes: new Map(), open: new Set(), layout: "", draft: null, errorAt: 0, offline: false };
 
     async function api(query, body) {
       let res;
@@ -333,6 +352,7 @@
     }
 
     function showError(id, message) {
+      state.errorAt = Date.now();
       $(id).textContent = message || "";
       $(id).hidden = !message;
     }
@@ -788,7 +808,7 @@
     function clearKeyboard() {
       if (seen && seen.scale > 1.05) return; // 指で拡大しているときは動かさない
       const field = document.activeElement;
-      const typing = field?.matches("textarea, input:not([type=file], [type=date])");
+      const typing = field?.matches("textarea, input:not([type=file])");
       const height = seen ? seen.height : innerHeight;
       document.documentElement.classList.toggle("cramped", Boolean(typing) && height < 340);
       // iPhoneではキーボードがページに重なるので、その分だけ下に余白を足して送れるようにする
@@ -816,7 +836,7 @@
         if (view.draft() !== undefined) edits.push({ id, text: view.draft() });
         for (const [commentId, item] of view.items) if (item.draft() !== undefined) edits.push({ id, commentId, text: item.draft() });
       }
-      const draft = { me: state.me, date: $("date").value, text: $("text").value, photos: state.photos, files: state.files, comments, edits };
+      const draft = { me: state.me, text: $("text").value, photos: state.photos, files: state.files, comments, edits };
       state.draft = draft.text || draft.photos.length || draft.files.length || comments.size || edits.length ? draft : null;
     }
 
@@ -824,7 +844,6 @@
       const draft = state.draft;
       state.draft = null;
       if (!draft || draft.me !== state.me) return;
-      $("date").value = draft.date;
       $("text").value = draft.text;
       state.photos = draft.photos;
       state.files = draft.files;
@@ -869,9 +888,14 @@
 
     const time = (at) => new Date(at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-    function today() {
-      const d = new Date();
-      return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+    const dayLabel = (day) => {
+      const [y, m, d] = day.split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+    };
+
+    // 日付は選べない。出した日 (日本時間) をサーバーが付けるので、ここでは今日の日付を見せるだけ
+    function showToday() {
+      $("date").textContent = dayLabel(new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10));
     }
 
     function metaLine(item, onDelete, question, onEdit) {
@@ -1408,8 +1432,7 @@
       let lastDay = "";
       for (const entry of state.entries) {
         if (entry.date !== lastDay) {
-          const [y, m, d] = entry.date.split("-").map(Number);
-          items.push(el("h2", "day", new Date(y, m - 1, d).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric", weekday: "short" })));
+          items.push(el("h2", "day", dayLabel(entry.date)));
           lastDay = entry.date;
         }
         const view = state.nodes.get(entry.id) || createEntry(entry);
@@ -1451,13 +1474,17 @@
     }
 
     async function refresh() {
+      showToday();
       const session = state.session;
       const data = await api("?v=" + encodeURIComponent(state.version));
       if (session !== state.session) return;
-      showError("boardError", "");
+      // 定期確認のたびに消すと、出たばかりの注意書きを読めない。通信が戻ったときか、しばらくたってから消す
+      if (state.offline || Date.now() - state.errorAt > 10000) showError("boardError", "");
+      state.offline = false;
       if (data.unchanged) return;
       state.me = data.me;
       state.partner = data.partner;
+      $("export").hidden = !data.canExport;
       $("side").textContent = `${data.me}の画面`;
       $("text").placeholder = `${data.partner}さんへ。今日はどんな日でしたか？`;
       const oldest = data.entries.at(-1)?.id;
@@ -1475,7 +1502,7 @@
       clearTimeout(state.timer);
       const session = state.session;
       state.timer = setTimeout(async () => {
-        if (!document.hidden) await refresh().catch(handleError);
+        if (!document.hidden) await refresh().catch((err) => { handleError(err); state.offline = true; });
         if (session === state.session) schedule();
       }, POLL_MS);
     }
@@ -1483,7 +1510,6 @@
     async function enter() {
       await refresh();
       restoreDraft();
-      if (!$("date").value) $("date").value = today();
       schedule();
     }
 
@@ -1631,18 +1657,18 @@
       const session = state.session;
       try {
         const photos = state.photos.map((data) => data.slice(data.indexOf(",") + 1));
-        const date = $("date").value, chosen = state.files;
+        const chosen = state.files;
         for (const [i, item] of chosen.entries()) {
           await uploadFile(item, session, (percent) => { button.textContent = `PDFを送っています ${chosen.length > 1 ? `${i + 1}/${chosen.length} ` : ""}${percent}%`; });
           if (session !== state.session) return;
         }
-        const { id } = await api("", { action: "post", date, text, photos, files: chosen.map((item) => item.id) });
+        const { id } = await api("", { action: "post", text, photos, files: chosen.map((item) => item.id) });
         // 送っている間にロックされたら、画面には何も出さない。送信済みなので書きかけも消す
         if (session !== state.session) return void (state.draft = null);
         $("text").value = "";
-        $("date").value = today();
         state.photos = [];
         state.files = [];
+        showError("boardError", "");
         renderPreviews();
         renderFiles();
         await Promise.all([playSeal(text, () => state.nodes.get(id)?.env), refresh()]);
@@ -1651,6 +1677,36 @@
       } finally {
         button.disabled = false;
         button.textContent = "封筒に入れる";
+      }
+    };
+
+    // 書き出せる人かどうかはサーバーが確かめる
+    $("export").onclick = async () => {
+      const session = state.session;
+      const button = $("export");
+      button.disabled = true;
+      try {
+        const res = await fetch("/api/board?export=1").catch(() => null);
+        if (session !== state.session) return;
+        if (!res?.ok) {
+          const err = new Error((await res?.json().catch(() => null))?.error || "書き出せませんでした。接続を確認してください。");
+          err.status = res?.status;
+          throw err;
+        }
+        const url = URL.createObjectURL(await res.blob());
+        if (session !== state.session) return URL.revokeObjectURL(url);
+        const link = el("a");
+        link.href = url;
+        link.download = `オンライン糸電話_${new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)}.txt`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) {
+        handleError(err);
+        $("boardError").scrollIntoView({ block: "center" });
+      } finally {
+        button.disabled = false;
       }
     };
 
@@ -1690,6 +1746,13 @@
     }
 
     $("lock").onclick = async () => {
+      if ($("lock").classList.contains("shut")) return;
+      $("board").classList.add("locking");
+      $("lock").classList.add("shut");
+      if (!calm()) await new Promise((done) => setTimeout(done, 330));
+      $("board").classList.remove("locking");
+      $("lock").classList.remove("shut");
+      if ($("board").hidden) return;
       showLogin();
       await secretLine.shut(async () => {
         const session = state.session;
